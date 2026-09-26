@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Splatform;
 using UnityEngine;
 
 namespace ValheimStreamerApi
@@ -102,6 +103,7 @@ namespace ValheimStreamerApi
             RegisterHttpAction<PlayerActionData>("tornado-resources", ActionTornadoResources);
             RegisterHttpAction<PlayerActionData>("mead-rain",         ActionMeadRain);
             RegisterHttpAction<PlayerActionData>("moder-visit",       ActionModerVisit);
+            RegisterHttpAction<PlayerActionData>("viking-festival",   ActionVikingFestival);
 
             RegisterRpcAction<RpcActionData>("main",                     Spawn);
             RegisterRpcAction<object>("wooden-prison",                   WoodenPrison);
@@ -117,6 +119,7 @@ namespace ValheimStreamerApi
             RegisterRpcAction<RpcActionTornadoData>("tornado-resources",       TornadoResources);
             RegisterRpcAction<object>("mead-rain",                             MeadRain);
             RegisterRpcAction<object>("moder-visit",                           ModerVisit);
+            RegisterRpcAction<object>("viking-festival",                       VikingFestival);
         }
 
         // === Server (HTTP) ===
@@ -497,6 +500,33 @@ namespace ValheimStreamerApi
             return JsonParser.Parse<RpcResponseData>(zData);
         }
 
+        private async Task<object> ActionVikingFestival(PlayerActionData data)
+        {
+            var targetPeer = RpcManager.FindPlayerByName(data.playerName);
+            if (targetPeer == null) return new { error = "no player peer" };
+
+            var zData = await RpcManager.SendMessageAsync(rpc, targetPeer.m_uid, "viking-festival", new {});
+            return JsonParser.Parse<RpcResponseData>(zData);
+        }
+
+        private object VikingFestival(object _data)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null) return new { status = "not a player" };
+
+            Vector3 forward  = Vector3.Scale(player.transform.forward, new Vector3(1f, 0f, 1f)).normalized;
+            Vector3 castFrom = player.transform.position + forward * 15f + Vector3.up * 50f;
+            Vector3 center   = Physics.Raycast(castFrom, Vector3.down, out RaycastHit hit, 200f)
+                ? hit.point
+                : player.transform.position + forward * 15f;
+
+            var coordinator = new GameObject("VikingParty");
+            coordinator.transform.position = center;
+            coordinator.AddComponent<VikingPartyBehaviour>().Init(center, player);
+
+            return new { status = "ok" };
+        }
+
         private object ModerVisit(object _data)
         {
             Player player = Player.m_localPlayer;
@@ -691,7 +721,7 @@ namespace ValheimStreamerApi
                     Quaternion rotation = Quaternion.Euler(0, angle * Mathf.Rad2Deg + 90f, 0);
 
                     GameObject go = GameObject.Instantiate(prefab, position, rotation);
-                    go.GetComponent<Piece>()?.SetCreator(player.GetPlayerID());
+                    go.GetComponent<Piece>()?.SetCreator(player.GetPlayerID(), PlatformManager.DistributionPlatform.LocalUser.PlatformUserID);
                 }
             }
 
@@ -714,14 +744,14 @@ namespace ValheimStreamerApi
             Vector3 position = player.transform.position + player.transform.forward * 2f;
             GameObject go = GameObject.Instantiate(prefab, position, Quaternion.identity);
 
-            go.GetComponent<Piece>()?.SetCreator(player.GetPlayerID());
+            go.GetComponent<Piece>()?.SetCreator(player.GetPlayerID(), PlatformManager.DistributionPlatform.LocalUser.PlatformUserID);
 
             Container container = go.GetComponent<Container>();
             if (container != null)
             {
                 Inventory inventory = container.GetInventory();
                 foreach (var item in data.items)
-                    inventory.AddItem(item.name, item.amount, 1, 0, 0L, "");
+                    inventory.AddItem(item.name, item.amount, 1, 0, 0L, "", false);
             }
 
             return new { status = "ok" };

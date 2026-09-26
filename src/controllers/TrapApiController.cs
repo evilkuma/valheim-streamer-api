@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -242,14 +242,14 @@ namespace ValheimStreamerApi
         {
             EnvMan.instance.m_debugEnv = "SnowStorm";
 
-            StatusEffect se = ObjectDB.instance.GetStatusEffect("Freezing".GetStableHashCode(true));
+            StatusEffect se = ObjectDB.instance.GetStatusEffect("Freezing".GetStableHashCode());
             if (se != null)
                 player.GetSEMan().AddStatusEffect(se);
 
             yield return new WaitForSeconds(90f);
 
             EnvMan.instance.m_debugEnv = "";
-            player.GetSEMan().RemoveStatusEffect("Freezing".GetStableHashCode(true));
+            player.GetSEMan().RemoveStatusEffect("Freezing".GetStableHashCode());
         }
 
         private object MeteorShower(RpcMeteorShowerData data)

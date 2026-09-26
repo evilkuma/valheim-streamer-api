@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Concurrent;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -12,6 +14,16 @@ namespace ValheimStreamerApi
 
         private ConfigEntry<int> _port;
         private HttpServer _httpServer;
+
+        private readonly ConcurrentQueue<Action> _mainThreadQueue = new ConcurrentQueue<Action>();
+
+        public void EnqueueOnMainThread(Action action) => _mainThreadQueue.Enqueue(action);
+
+        private void Update()
+        {
+            while (_mainThreadQueue.TryDequeue(out var action))
+                action();
+        }
 
         private void Awake()
         {

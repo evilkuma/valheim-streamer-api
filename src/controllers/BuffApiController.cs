@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -57,7 +57,7 @@ namespace ValheimStreamerApi
             se.m_name = "Берсерк";
             se.m_ttl  = 30f;
 
-            var adrenaline = ObjectDB.instance.GetStatusEffect("AdrenalineRush".GetStableHashCode(true));
+            var adrenaline = ObjectDB.instance.GetStatusEffect("AdrenalineRush".GetStableHashCode());
             if (adrenaline != null) se.m_icon = adrenaline.m_icon;
 
             player.GetSEMan().AddStatusEffect(se);
@@ -74,7 +74,7 @@ namespace ValheimStreamerApi
             se.m_name = "Проклятие слабости";
             se.m_ttl  = 45f;
 
-            var poison = ObjectDB.instance.GetStatusEffect("Poison".GetStableHashCode(true));
+            var poison = ObjectDB.instance.GetStatusEffect("Poison".GetStableHashCode());
             if (poison != null) se.m_icon = poison.m_icon;
 
             player.GetSEMan().AddStatusEffect(se);
@@ -100,7 +100,7 @@ namespace ValheimStreamerApi
             se.m_name = "Невидимость";
             se.m_ttl  = 30f;
 
-            var smoked = ObjectDB.instance.GetStatusEffect("Smoked".GetStableHashCode(true));
+            var smoked = ObjectDB.instance.GetStatusEffect("Smoked".GetStableHashCode());
             if (smoked != null) se.m_icon = smoked.m_icon;
 
             player.GetSEMan().AddStatusEffect(se);
@@ -126,7 +126,7 @@ namespace ValheimStreamerApi
             if (player == null) return new { status = "not a player" };
 
             // Яд
-            var poison = ObjectDB.instance.GetStatusEffect("Poison".GetStableHashCode(true));
+            var poison = ObjectDB.instance.GetStatusEffect("Poison".GetStableHashCode());
             if (poison != null) player.GetSEMan().AddStatusEffect(poison);
 
             // Слабость
@@ -181,7 +181,7 @@ namespace ValheimStreamerApi
             EnvMan.instance.m_debugEnv = MushroomEnvName;
             yield return new WaitForSeconds(30f);
             EnvMan.instance.m_debugEnv = "";
-            player.GetSEMan().RemoveStatusEffect("Poison".GetStableHashCode(true));
+            player.GetSEMan().RemoveStatusEffect("Poison".GetStableHashCode());
         }
     }
 
