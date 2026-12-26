@@ -32,12 +32,12 @@ namespace ValheimStreamerApi.Actions
             actions.Client<MeteorArgs>("meteor-shower", MeteorShower)
                 .WithTitle("Метеоритный дождь")
                 .WithDescription("Метеориты падают вокруг игрока и бьют всё в радиусе 5 м от точки падения, включая постройки.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(15);
 
             actions.Client<NoArgs>("thunderstorm", Thunderstorm)
                 .WithTitle("Гроза")
                 .WithDescription("Гроза: 15 секунд нагнетания, затем 7 ударов молнии рядом с игроком. Повтор перезапускает грозу.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
 
             actions.Client<NoArgs>("freeze", Freeze)
                 .WithTitle("Заморозка")
@@ -52,13 +52,13 @@ namespace ValheimStreamerApi.Actions
             actions.Client<NoArgs>("fire-geysers", FireGeysers)
                 .WithTitle("Огненные гейзеры")
                 .WithDescription("25 гейзеров в радиусе 40 м на 30 секунд. Видны всем игрокам; огонь бьёт всех и постройки.")
-                .WithImpact(ActionImpact.Chaos).ForRoulette();
+                .WithImpact(ActionImpact.Chaos).ForRoulette().WithCooldown(60);
 
             actions.Client<NoArgs>("runic-bomb", RunicBomb)
                 .WithTitle("Руническая бомба")
                 .WithDescription("30 рун в радиусе 30 м на 90 секунд. Руны слабо светятся, взрываются, когда рядом любое существо, " +
                                  "и бьют всех вокруг, включая постройки. Видны всем игрокам.")
-                .WithImpact(ActionImpact.Chaos).ForRoulette();
+                .WithImpact(ActionImpact.Chaos).ForRoulette().WithCooldown(90);
 
             Broadcast.On(FxGeysers, (_, p) => SpawnGeysers(p, dealsDamage: false));
             Broadcast.On(FxRunes,   (_, p) => SpawnRunes(p, dealsDamage: false));

@@ -36,10 +36,10 @@ namespace ValheimStreamerApi.Actions
 
             actions.Client<NoArgs>("wooden-prison", WoodenPrison)
                 .WithTitle("Деревянная тюрьма").WithDescription("Кольцо буков вокруг игрока.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("stone-prison", StonePrison)
                 .WithTitle("Каменная тюрьма").WithDescription("Каменные стены в три яруса вокруг игрока.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("golden-rain", GoldenRain)
                 .WithTitle("Золотой дождь").WithDescription("С неба падают монеты (20 × 25).")
                 .WithImpact(ActionImpact.Good).ForRoulette();
@@ -58,31 +58,31 @@ namespace ValheimStreamerApi.Actions
 
             actions.Client<NoArgs>("invisible-enemy", InvisibleEnemy)
                 .WithTitle("Невидимый враг").WithDescription("Рядом появляется почти невидимый монстр по прогрессу мира.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("skeleton-army", SkeletonArmy)
                 .WithTitle("Армия скелетов").WithDescription("Кольцо скелетов вокруг игрока.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("boar-herd", BoarHerd)
                 .WithTitle("Стадо кабанов").WithDescription("15 разъярённых кабанов.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("berserker-squad", BerserkerSquad)
                 .WithTitle("Отряд берсерков").WithDescription("Три агрессивных врага по прогрессу мира.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
             actions.Client<NoArgs>("moder-visit", ModerVisit)
                 .WithTitle("Визит Модер").WithDescription("Модер атакует 20 секунд, затем улетает. Добычи нет.")
-                .WithImpact(ActionImpact.Bad).ForRoulette();
+                .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(120);
 
             actions.Client<NoArgs>("follower", Follower)
                 .WithTitle("Последователь").WithDescription("Викинг-спутник Ульф с инвентарём, следует за игроком.")
                 .WithImpact(ActionImpact.Good).ForRoulette();
             actions.Client<NoArgs>("dragon-companion", DragonCompanion)
                 .WithTitle("Дракон-спутник").WithDescription("Дружественный дракончик на 5 минут.")
-                .WithImpact(ActionImpact.Good).ForRoulette();
+                .WithImpact(ActionImpact.Good).ForRoulette().WithCooldown(60);
             actions.Client<NoArgs>("viking-festival", VikingFestivalAction).WithTimeout(10)
                 .WithTitle("Праздник викингов").WithDescription(
                     "Площадка с костром, столом с едой и танцующими викингами (NPC уходят через минуту, " +
                     "постройки остаются). Если рядом нет свободного места — no_space. Экспериментально.")
-                .WithImpact(ActionImpact.Chaos).ForRoulette();
+                .WithImpact(ActionImpact.Chaos).ForRoulette().WithCooldown(120);
         }
 
         // ── Произвольный спавн ──────────────────────────────────────────────
