@@ -36,7 +36,7 @@ namespace ValheimStreamerApi.Actions
 
             actions.Client<NoArgs>("thunderstorm", Thunderstorm)
                 .WithTitle("Гроза")
-                .WithDescription("Гроза: 15 секунд нагнетания, затем 7 ударов молнии рядом с игроком. Повтор перезапускает грозу.")
+                .WithDescription("Гроза: 15 секунд нагнетания, затем 7 ударов молнии рядом с игроком (20 урона молнией в радиусе 4.5 м, прямое попадание — 400). Повтор перезапускает грозу.")
                 .WithImpact(ActionImpact.Bad).ForRoulette().WithCooldown(30);
 
             actions.Client<NoArgs>("freeze", Freeze)
@@ -147,6 +147,9 @@ namespace ValheimStreamerApi.Actions
             return new { duration = 50 };
         }
 
+        private const float StrikeRadius = 4.5f;
+        private const float StrikeDamage = 20f;
+
         private static IEnumerator ThunderstormRoutine()
         {
             yield return new WaitForSeconds(15f);
@@ -157,10 +160,19 @@ namespace ValheimStreamerApi.Actions
                 if (player != null && !player.IsDead())
                 {
                     float angle = Random.Range(0f, 2f * Mathf.PI);
-                    float r = Random.Range(1f, 6f);
-                    Object.Instantiate(prefab,
+                    float r = Random.Range(1.5f, 5f);
+                    var strike = Object.Instantiate(prefab,
                         player.transform.position + new Vector3(Mathf.Cos(angle) * r, 0f, Mathf.Sin(angle) * r),
                         Quaternion.identity);
+                    // В ванильном lightningAOE урон есть, но почти недостижим: столб молнии (AOE_ROD, 400)
+                    // бьёт только узкой коробкой, а площадь (AOE_AREA) — 2.4 м и 10 урона.
+                    // Расширяем площадь на нашем экземпляре; урон считается один раз при появлении.
+                    foreach (var aoe in strike.GetComponentsInChildren<Aoe>())
+                    {
+                        if (aoe.name != "AOE_AREA") continue;
+                        aoe.m_radius = StrikeRadius;
+                        aoe.m_damage.m_lightning = StrikeDamage;
+                    }
                 }
                 yield return new WaitForSeconds(Random.Range(2.5f, 5f));
             }

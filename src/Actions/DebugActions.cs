@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 using Newtonsoft.Json;
 using ValheimStreamerApi.Core;
 using ValheimStreamerApi.Services;
@@ -113,6 +116,61 @@ namespace ValheimStreamerApi.Actions
                 .WithTitle("Объекты рядом")
                 .WithDescription("Сетевые объекты вокруг игрока: количество по префабам и подробности по объектам мода (временные, с видом).")
                 .AsHidden();
+
+            actions.Client<PrefabInfoArgs>("prefab-info", (ctx, a) => PrefabInfo(a))
+                .WithTitle("Устройство префаба")
+                .WithDescription("Иерархия префаба, компоненты и публичные поля выбранных компонентов (отладка событий).")
+                .AsHidden();
+        }
+
+        public sealed class PrefabInfoArgs
+        {
+            [JsonProperty("prefab")] [Param("Имя префаба", Required = true)] public string Prefab { get; set; }
+            [JsonProperty("fields")] [Param("Через запятую: компоненты, чьи поля показать (например Aoe)")] public string Fields { get; set; } = "";
+        }
+
+        private static object PrefabInfo(PrefabInfoArgs a)
+        {
+            var prefab = ZNetScene.instance.GetPrefab(a.Prefab)
+                ?? throw new ApiException(ErrorCodes.BadRequest, $"Префаба '{a.Prefab}' нет");
+            var wanted = new HashSet<string>((a.Fields ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim()), StringComparer.OrdinalIgnoreCase);
+            var nodes = new List<object>();
+            foreach (var t in prefab.GetComponentsInChildren<Transform>(true))
+            {
+                var comps = new List<object>();
+                foreach (var c in t.GetComponents<Component>())
+                {
+                    if (c == null || c is Transform) continue;
+                    var type = c.GetType();
+                    object fields = null;
+                    if (wanted.Contains(type.Name))
+                    {
+                        var dict = new Dictionary<string, string>();
+                        foreach (var f in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+                        {
+                            object v;
+                            try { v = f.GetValue(c); } catch { continue; }
+                            string text = v is UnityEngine.Object uo ? (uo ? uo.name : "null")
+                                : v is HitData.DamageTypes dt ? JsonParser.Serialize(dt)
+                                : v?.ToString() ?? "null";
+                            dict[f.Name] = text;
+                        }
+                        fields = dict;
+                    }
+                    string extra = c is Collider col ? $" trigger={col.isTrigger} enabled={col.enabled}" : "";
+                    comps.Add(fields == null ? (object)(type.Name + extra) : new { type = type.Name + extra, fields });
+                }
+                nodes.Add(new { path = PathOf(t, prefab.transform), active = t.gameObject.activeSelf, components = comps });
+            }
+            return new { prefab = prefab.name, nodes };
+        }
+
+        private static string PathOf(Transform t, Transform root)
+        {
+            var parts = new List<string>();
+            for (var x = t; x != null && x != root; x = x.parent) parts.Insert(0, x.name);
+            return parts.Count == 0 ? "/" : string.Join("/", parts);
         }
 
         public sealed class GroundArgs

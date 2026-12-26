@@ -31,6 +31,10 @@ namespace ValheimStreamerApi.Core
             transport.Attach(this);
         }
 
+        /// <summary>Id HTTP-запросов, которые этот узел выполняет прямо сейчас.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _ownRequests =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, byte>();
+
         // ================================================================== вход из HTTP
 
         /// <summary>Выполнить действие по HTTP-запросу (или прокрутке рулетки), принятому этим узлом.</summary>
@@ -45,7 +49,16 @@ namespace ValheimStreamerApi.Core
             var result = _limiter.Check(def);
             if (result == null)
             {
-                result = await Route(def, body, targetName, source, requestId);
+                requestId ??= Guid.NewGuid().ToString("N");
+                _ownRequests.TryAdd(requestId, 0);
+                try
+                {
+                    result = await Route(def, body, targetName, source, requestId);
+                }
+                finally
+                {
+                    _ownRequests.TryRemove(requestId, out _);
+                }
                 if (result.Ok) _limiter.MarkUsed(def);
             }
 
@@ -117,7 +130,10 @@ namespace ValheimStreamerApi.Core
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var result = await HandleRemoteCore(sender, req);
-            if (_registry.TryGet(req.Action, out var def))
+            // Вложенный вызов собственного запроса (серверное действие вызвало клиентское у нас же,
+            // например sunny-day → clear-weather): исходный запрос уже попадёт в журнал, второй записи не нужно.
+            bool nested = !string.IsNullOrEmpty(req.RequestId) && _ownRequests.ContainsKey(req.RequestId);
+            if (!nested && _registry.TryGet(req.Action, out var def))
                 Journal(def, result, req.RequestId, "remote", req.Target, ParseSource(req.Source), sw.ElapsedMilliseconds);
             return result;
         }

@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
@@ -38,19 +39,6 @@ namespace ValheimStreamerApi
         private static readonly FieldInfo TargetCreatureField =
             typeof(MonsterAI).GetField("m_targetCreature",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-
-        private static readonly HashSet<ItemDrop.ItemData.ItemType> EquippableTypes =
-            new HashSet<ItemDrop.ItemData.ItemType>
-            {
-                ItemDrop.ItemData.ItemType.Helmet,
-                ItemDrop.ItemData.ItemType.Chest,
-                ItemDrop.ItemData.ItemType.Legs,
-                ItemDrop.ItemData.ItemType.Shoulder,
-                ItemDrop.ItemData.ItemType.OneHandedWeapon,
-                ItemDrop.ItemData.ItemType.TwoHandedWeapon,
-                ItemDrop.ItemData.ItemType.Bow,
-                ItemDrop.ItemData.ItemType.Shield,
-            };
 
         private static FieldInfo[] GetEquipSlotFields()
         {
@@ -320,11 +308,32 @@ namespace ValheimStreamerApi
             }
         }
 
+        private static readonly Dictionary<ItemDrop.ItemData.ItemType, FieldInfo> ArmorSlots = new Dictionary<ItemDrop.ItemData.ItemType, FieldInfo>
+        {
+            { ItemDrop.ItemData.ItemType.Helmet,   SlotField("m_helmetItem") },
+            { ItemDrop.ItemData.ItemType.Chest,    SlotField("m_chestItem") },
+            { ItemDrop.ItemData.ItemType.Legs,     SlotField("m_legItem") },
+            { ItemDrop.ItemData.ItemType.Shoulder, SlotField("m_shoulderItem") },
+            { ItemDrop.ItemData.ItemType.Utility,  SlotField("m_utilityItem") },
+        };
+        private static readonly FieldInfo RightSlot = SlotField("m_rightItem");
+        private static readonly FieldInfo LeftSlot  = SlotField("m_leftItem");
+
+        private static FieldInfo SlotField(string name) =>
+            typeof(Humanoid).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+        /// <summary>
+        /// Надевает лучшие вещи из инвентаря только в пустые слоты. Занятые слоты не трогает,
+        /// оружие в бою не меняет — его выбирает ИИ игры (EquipBestWeapon). Раньше здесь
+        /// надевалось всё подряд, и вещи одного слота менялись местами каждые 0.5 с.
+        /// </summary>
         private void AutoEquip()
         {
             var inventory = _humanoid.GetInventory();
-            bool needsVisualUpdate = false;
+            if (inventory == null || _humanoid.InAttack()) return;
 
+            // Вещи, которые забрали из инвентаря, снимаем
+            bool needsVisualUpdate = false;
             foreach (var field in EquipSlotFields)
             {
                 var item = field.GetValue(_humanoid) as ItemDrop.ItemData;
@@ -335,15 +344,47 @@ namespace ValheimStreamerApi
                     needsVisualUpdate = true;
                 }
             }
-
             if (needsVisualUpdate)
                 SetupEquipmentMethod?.Invoke(_humanoid, null);
 
-            foreach (var item in inventory.GetAllItems())
+            var items = inventory.GetAllItems();
+            bool Usable(ItemDrop.ItemData i) => !i.m_shared.m_useDurability || i.m_durability > 0f;
+
+            // Броня: лучшая по защите, только в пустой слот
+            foreach (var slot in ArmorSlots)
             {
-                if (!EquippableTypes.Contains(item.m_shared.m_itemType)) continue;
-                if (_humanoid.IsItemEquiped(item)) continue;
-                _humanoid.EquipItem(item, triggerEquipEffects: false);
+                if (slot.Value == null || slot.Value.GetValue(_humanoid) != null) continue;
+                var best = items.Where(i => i.m_shared.m_itemType == slot.Key && Usable(i))
+                                .OrderByDescending(i => i.GetArmor()).FirstOrDefault();
+                if (best != null) _humanoid.EquipItem(best, triggerEquipEffects: false);
+            }
+
+            // Оружие и щит — только вне боя
+            bool inCombat = TargetCreatureField?.GetValue(_ai) as Character != null;
+            if (inCombat || RightSlot == null || LeftSlot == null) return;
+
+            var right = RightSlot.GetValue(_humanoid) as ItemDrop.ItemData;
+            var left  = LeftSlot.GetValue(_humanoid) as ItemDrop.ItemData;
+
+            if (right == null && (left == null || left.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield))
+            {
+                var weapon = items.Where(i => Usable(i) && (
+                                    i.m_shared.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon ||
+                                    (left == null && i.m_shared.m_itemType == ItemDrop.ItemData.ItemType.TwoHandedWeapon)))
+                                  .OrderByDescending(i => i.GetDamage().GetTotalDamage()).FirstOrDefault()
+                             ?? (left == null ? items.FirstOrDefault(i => Usable(i) && i.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Bow) : null);
+                if (weapon != null && _humanoid.EquipItem(weapon, triggerEquipEffects: false))
+                {
+                    right = RightSlot.GetValue(_humanoid) as ItemDrop.ItemData;
+                    left  = LeftSlot.GetValue(_humanoid) as ItemDrop.ItemData;
+                }
+            }
+
+            if (left == null && right != null && right.m_shared.m_itemType == ItemDrop.ItemData.ItemType.OneHandedWeapon)
+            {
+                var shield = items.Where(i => Usable(i) && i.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Shield)
+                                  .OrderByDescending(i => i.GetBlockPower(1f)).FirstOrDefault();
+                if (shield != null) _humanoid.EquipItem(shield, triggerEquipEffects: false);
             }
         }
     }
