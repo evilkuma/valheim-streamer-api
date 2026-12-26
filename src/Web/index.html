@@ -195,6 +195,37 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-fam
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 4px 10px; cursor: pointer; color: var(--lichen); }
 .tabs button[aria-selected="true"] { color: var(--birch); border-bottom-color: var(--gold); }
 
+/* ── рулетки ───────────────────────────────── */
+.roulettes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.roulettes .chip[aria-pressed="true"] { background: var(--slate); }
+.form { display: grid; grid-template-columns: max-content minmax(140px, 300px) 1fr; gap: 8px 14px; align-items: center; margin: 6px 0 18px; }
+.form label { color: var(--lichen); }
+.form .hint { color: var(--lichen); font-size: 13px; }
+.items td { vertical-align: middle; }
+.items select { max-width: 300px; }
+.items input.w { width: 70px; text-align: right; }
+.items input.lbl { width: 170px; }
+.items .pct { width: 160px; }
+.items .pct span { display: inline-block; width: 44px; text-align: right; font-family: var(--display); font-variant-numeric: tabular-nums; margin-right: 8px; }
+.items .pct .bar { display: inline-block; vertical-align: middle; }
+.items tr.off { opacity: .5; }
+.items details summary { cursor: pointer; color: var(--lichen); font-size: 13px; }
+.items textarea { min-width: 220px; height: 54px; margin-top: 4px; }
+.iconbtn { background: none; border: 0; color: var(--lichen); cursor: pointer; font-size: 18px; padding: 2px 6px; }
+.iconbtn:hover { color: var(--blood); }
+.sticky-actions { position: sticky; bottom: 0; background: var(--fjord); padding: 12px 0; border-top: 1px solid var(--line); margin-top: 16px; }
+.dirty { color: var(--gold); font-size: 13px; }
+
+/* ── оверлей ───────────────────────────────── */
+.overlay-grid { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 28px; align-items: start; }
+.preview { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1px solid var(--line);
+  background: repeating-conic-gradient(#3b3f45 0 25%, #2d3035 0 50%) 0 0 / 24px 24px; }
+.preview iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; background: transparent; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px 12px; margin: 0 0 14px; }
+legend { color: var(--lichen); padding: 0 6px; font-size: 13px; }
+.checks { display: flex; flex-direction: column; gap: 6px; }
+.checks label { display: flex; gap: 8px; align-items: center; }
+
 .empty { color: var(--lichen); padding: 18px 0; }
 .toast { position: fixed; right: 20px; bottom: 20px; background: var(--slate-hi); border-left: 3px solid var(--gold); padding: 10px 16px; border-radius: 4px; max-width: 420px; }
 
@@ -204,7 +235,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-fam
   nav button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
   nav button[aria-current="page"] { border-bottom-color: var(--gold); }
   .overview { grid-template-columns: 1fr; }
-  .params { grid-template-columns: 1fr; }
+  .params, .form { grid-template-columns: 1fr; }
+  .overlay-grid { grid-template-columns: 1fr; }
   .keybox { margin-left: 0; }
   main { padding: 18px 16px 50px; }
 }
@@ -228,6 +260,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-fam
 <nav id="nav" aria-label="Разделы">
   <button data-page="overview" aria-current="page">Обзор</button>
   <button data-page="actions">События</button>
+  <button data-page="roulette">Рулетки</button>
+  <button data-page="overlay">Оверлей</button>
   <button data-page="journal">Журнал</button>
   <button data-page="stats">Статистика</button>
   <button data-page="log">Лог</button>
@@ -267,6 +301,29 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-fam
       <input id="runUser" placeholder="имя зрителя (необязательно)" style="width:220px">
     </div>
     <div id="actionList"></div>
+  </section>
+
+  <section id="page-roulette" hidden>
+    <h1>Рулетки</h1>
+    <p class="lead">Бот вызывает <code>POST /api/roulette/&lt;id&gt;/spin</code>, мод сразу выбирает событие и отвечает им, оверлей крутит анимацию, а событие срабатывает, когда она закончится. Шанс события — его вес, делённый на сумму весов.</p>
+    <div class="roulettes" id="rouletteTabs"></div>
+    <div id="rouletteEditor"></div>
+  </section>
+
+  <section id="page-overlay" hidden>
+    <h1>Оверлей</h1>
+    <p class="lead">Уведомления о событиях и анимация рулеток поверх стрима. Добавьте в OBS источник «Браузер» с адресом ниже, размер 1920 × 1080. Настройки применяются сразу, перезагружать источник не нужно.</p>
+    <div id="overlayUrl"></div>
+    <div class="overlay-grid">
+      <form id="overlayForm"></form>
+      <div>
+        <div class="preview" id="overlayPreview"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="overlayTest" type="button">Показать тестовое уведомление</button>
+          <span class="small muted">Видно и здесь, и в OBS.</span>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="page-journal" hidden>

@@ -38,9 +38,10 @@ namespace ValheimStreamerApi.Core
             _version   = version;
         }
 
-        /// <summary>Эндпоинты, доступные по ключу оверлея (только чтение журнала).</summary>
-        public static bool IsOverlayAllowed(string path) =>
-            path == "/api/_meta/events" || path == "/api/_meta/stream" || path == "/api/_meta/overlay";
+        /// <summary>Эндпоинты, доступные по ключу оверлея (только чтение журнала и настроек оверлея).</summary>
+        public static bool IsOverlayAllowed(string path, string method) =>
+            path == "/api/_meta/events" || path == "/api/_meta/stream"
+            || (path == "/api/_meta/overlay" && method == "GET");
 
         public sealed class Reply
         {
@@ -79,11 +80,41 @@ namespace ValheimStreamerApi.Core
                     if (ctx.Request.HttpMethod != "POST") return Ok(Cooldowns.Current(_registry, _router.Limiter));
                     return Ok(Cooldowns.Set(_registry, _router.Limiter, ReadJson(ctx.Request)));
 
+                case "/api/_meta/overlay":
+                    if (ctx.Request.HttpMethod != "POST") return Ok(LoadOverlay());
+                    {
+                        var settings = ReadJson(ctx.Request).ToObject<OverlaySettings>(JsonParser.Serializer) ?? new OverlaySettings();
+                        settings.Validate();
+                        SettingsStore.Save(OverlaySettings.File, settings);
+                        OverlayBus.Publish("overlay-settings", settings);
+                        return Ok(settings);
+                    }
+
+                case "/api/_meta/overlay/test":
+                    OverlayBus.Publish("notify", new
+                    {
+                        seq = 0, ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), kind = "action", action = "test/overlay", title = "Проверка оверлея",
+                        impact = new[] { "good", "bad", "chaos" }[DateTime.UtcNow.Second % 3], ok = true, test = true,
+                        source = new { user = "Зритель", amount = 100, currency = "RUB", message = "Так выглядит уведомление" },
+                    });
+                    return Ok(new { sent = true });
+
+                case "/api/_meta/roulettes":
+                    if (ctx.Request.HttpMethod != "POST") return Ok(RouletteService.List());
+                    return Ok(RouletteService.Save(ReadJson(ctx.Request)));
+
                 case "/api/_meta/stream":
                     await Stream(ctx, ParseLong(q["since"] ?? ctx.Request.Headers["Last-Event-ID"]), q["log"] == "1");
                     return new Reply { Handled = false };
             }
             return null;
+        }
+
+        private static OverlaySettings LoadOverlay()
+        {
+            var settings = SettingsStore.Load<OverlaySettings>(OverlaySettings.File);
+            settings.Validate();
+            return settings;
         }
 
         private static Reply Ok(object data) => new Reply { Body = new { ok = true, data } };
@@ -206,7 +237,9 @@ namespace ValheimStreamerApi.Core
             var queue = new BlockingCollection<string>(1000);
             Action<JournalEntry> onEntry = e => queue.TryAdd(Frame("action", e.Seq.ToString(), e));
             Action<LogLine> onLog = l => queue.TryAdd(Frame("log", null, l));
+            Action<string, object> onBus = (type, payload) => queue.TryAdd(Frame(type, null, payload));
             EventJournal.Subscribe(onEntry);
+            OverlayBus.Subscribe(onBus);
             if (withLog) Log.Subscribe(onLog);
             try
             {
@@ -234,6 +267,7 @@ namespace ValheimStreamerApi.Core
             finally
             {
                 EventJournal.Unsubscribe(onEntry);
+                OverlayBus.Unsubscribe(onBus);
                 if (withLog) Log.Unsubscribe(onLog);
                 Interlocked.Decrement(ref _streams);
             }

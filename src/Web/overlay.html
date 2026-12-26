@@ -1,1 +1,469 @@
-<!DOCTYPE html><html><body>overlay stub</body></html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Оверлей — Streamer API</title>
+<style>
+:root {
+  --slate: #1f2935;
+  --slate-hi: #2c3846;
+  --birch: #f1ece2;
+  --lichen: #9fb0b5;
+  --good: #7fb069;
+  --bad: #cf5c4b;
+  --chaos: #b48ad6;
+  --neutral: #9fb0b5;
+  --gold: #d9b44a;
+  --display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --scale: 1;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--birch); font-family: var(--text); }
+body.demo { background: repeating-conic-gradient(#3b3f45 0 25%, #2d3035 0 50%) 0 0 / 32px 32px; }
+
+/* ───────── уведомления ───────── */
+#stack {
+  position: fixed; display: flex; flex-direction: column; gap: calc(12px * var(--scale));
+  padding: calc(28px * var(--scale)); width: calc(460px * var(--scale) + 56px * var(--scale));
+  transform-origin: top left;
+}
+#stack.top-left     { top: 0; left: 0; }
+#stack.top-center   { top: 0; left: 50%; translate: -50% 0; }
+#stack.top-right    { top: 0; right: 0; }
+#stack.bottom-left  { bottom: 0; left: 0; flex-direction: column-reverse; }
+#stack.bottom-center{ bottom: 0; left: 50%; translate: -50% 0; flex-direction: column-reverse; }
+#stack.bottom-right { bottom: 0; right: 0; flex-direction: column-reverse; }
+#stack.center       { top: 50%; left: 50%; translate: -50% -50%; }
+
+.note {
+  --c: var(--neutral);
+  position: relative; display: grid; grid-template-columns: calc(52px * var(--scale)) 1fr; gap: calc(14px * var(--scale));
+  align-items: start;
+  padding: calc(16px * var(--scale)) calc(20px * var(--scale)) calc(18px * var(--scale)) calc(16px * var(--scale));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c) 22%, var(--slate)) 0%, var(--slate) 42%);
+  border-left: calc(4px * var(--scale)) solid var(--c);
+  border-radius: 2px calc(10px * var(--scale)) calc(10px * var(--scale)) 2px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  overflow: hidden;
+  animation: note-in .55s cubic-bezier(.2,.9,.25,1.15) both;
+}
+.note.good  { --c: var(--good); }
+.note.bad   { --c: var(--bad); }
+.note.chaos { --c: var(--chaos); }
+.note.failed { --c: var(--lichen); opacity: .85; }
+.note.leaving { animation: note-out .45s ease-in forwards; }
+@keyframes note-in  { from { opacity: 0; transform: translateX(var(--from, 40px)) scale(.96); } }
+@keyframes note-out { to   { opacity: 0; transform: translateX(var(--from, 40px)); } }
+#stack.top-left .note, #stack.bottom-left .note { --from: -40px; }
+#stack.top-center .note, #stack.bottom-center .note, #stack.center .note { --from: 0; }
+
+.rune {
+  width: calc(44px * var(--scale)); height: calc(44px * var(--scale)); margin: calc(4px * var(--scale));
+  rotate: 45deg; border: calc(3px * var(--scale)) solid var(--c);
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+.rune span { rotate: -45deg; font-family: "Segoe UI Historic", "Segoe UI Symbol", var(--display); font-weight: 700; font-size: calc(20px * var(--scale)); color: var(--c); }
+.note.death .rune { background: var(--bad); }
+.note.death .rune span { color: var(--slate); }
+
+.who { display: flex; align-items: baseline; gap: calc(10px * var(--scale)); flex-wrap: wrap;
+  font-size: calc(15px * var(--scale)); color: var(--lichen); }
+.who b { font-family: var(--display); font-weight: 600; font-size: calc(19px * var(--scale)); color: var(--birch); }
+.who .amount { font-family: var(--display); font-weight: 700; color: var(--gold); font-size: calc(17px * var(--scale)); }
+.what { font-family: var(--display); font-weight: 700; font-size: calc(27px * var(--scale)); line-height: 1.12;
+  margin-top: calc(3px * var(--scale)); letter-spacing: .01em; color: var(--c); text-wrap: balance; }
+.note.failed .what { text-decoration: line-through; text-decoration-thickness: 2px; }
+.msg { margin-top: calc(8px * var(--scale)); font-size: calc(16px * var(--scale)); line-height: 1.35; color: var(--birch);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.msg::before { content: "«"; color: var(--lichen); } .msg::after { content: "»"; color: var(--lichen); }
+.why { margin-top: calc(6px * var(--scale)); font-size: calc(14px * var(--scale)); color: var(--lichen); }
+.timer { position: absolute; left: 0; bottom: 0; height: calc(3px * var(--scale)); width: 100%; background: var(--c);
+  opacity: .55; transform-origin: left; animation: timer linear forwards; }
+@keyframes timer { to { transform: scaleX(0); } }
+
+/* ───────── рулетка ───────── */
+#spin {
+  position: fixed; display: none; flex-direction: column; align-items: center; gap: calc(16px * var(--scale));
+  padding: calc(28px * var(--scale));
+}
+#spin.show { display: flex; animation: spin-in .4s ease-out both; }
+#spin.hide { animation: spin-out .5s ease-in forwards; }
+@keyframes spin-in  { from { opacity: 0; transform: scale(.9); } }
+@keyframes spin-out { to { opacity: 0; transform: scale(.94); } }
+#spin.center        { top: 50%; left: 50%; translate: -50% -50%; }
+#spin.top-left      { top: 0; left: 0; }
+#spin.top-center    { top: 0; left: 50%; translate: -50% 0; }
+#spin.top-right     { top: 0; right: 0; }
+#spin.bottom-left   { bottom: 0; left: 0; }
+#spin.bottom-center { bottom: 0; left: 50%; translate: -50% 0; }
+#spin.bottom-right  { bottom: 0; right: 0; }
+
+.spin-title { font-family: var(--display); font-weight: 700; font-size: calc(26px * var(--scale));
+  padding: calc(6px * var(--scale)) calc(18px * var(--scale)); background: var(--slate); border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.spin-title small { font-family: var(--text); font-weight: 400; font-size: .62em; color: var(--lichen); margin-left: .6em; }
+.result {
+  min-height: calc(52px * var(--scale)); font-family: var(--display); font-weight: 700; font-size: calc(34px * var(--scale));
+  padding: calc(6px * var(--scale)) calc(22px * var(--scale)); border-radius: 4px; background: var(--slate);
+  border-bottom: calc(4px * var(--scale)) solid var(--c, var(--gold)); color: var(--c, var(--birch));
+  box-shadow: 0 6px 20px rgba(0,0,0,.4); visibility: hidden; text-align: center; max-width: calc(620px * var(--scale));
+}
+.result.on { visibility: visible; animation: pop .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+
+/* колесо */
+.wheel-box { position: relative; width: calc(440px * var(--scale)); height: calc(440px * var(--scale)); }
+.wheel-box svg.wheel { width: 100%; height: 100%; filter: drop-shadow(0 10px 24px rgba(0,0,0,.5)); }
+.wheel-box .pointer { position: absolute; top: calc(-8px * var(--scale)); left: 50%; translate: -50% 0;
+  width: calc(34px * var(--scale)); height: calc(44px * var(--scale)); filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+.wheel-box .hub { position: absolute; inset: 0; margin: auto; width: 16%; height: 16%; rotate: 45deg;
+  background: var(--slate); border: calc(4px * var(--scale)) solid var(--gold); }
+
+/* слот */
+.slot { position: relative; width: calc(520px * var(--scale)); height: calc(3 * 64px * var(--scale)); overflow: hidden;
+  background: var(--slate); border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 0 2px var(--slate-hi);
+  mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); }
+.slot::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: calc(64px * var(--scale)); translate: 0 -50%;
+  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold); pointer-events: none; }
+.reel { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.reel div { height: calc(64px * var(--scale)); display: flex; align-items: center; justify-content: center; gap: .5em;
+  font-family: var(--display); font-weight: 700; font-size: calc(26px * var(--scale)); color: var(--c); white-space: nowrap; }
+.reel div::before { content: ""; width: .42em; height: .42em; rotate: 45deg; background: var(--c); }
+
+/* карты */
+.cards { display: flex; gap: calc(12px * var(--scale)); perspective: 900px; }
+.card { width: calc(108px * var(--scale)); height: calc(156px * var(--scale)); position: relative;
+  transform-style: preserve-3d; transition: transform .6s cubic-bezier(.3,1.4,.5,1), translate .2s; }
+.card .face { position: absolute; inset: 0; border-radius: 8px; backface-visibility: hidden; display: grid; place-items: center;
+  box-shadow: 0 8px 20px rgba(0,0,0,.45); padding: 10px; text-align: center; }
+.card .back { background:
+    linear-gradient(45deg, transparent 46%, rgba(217,180,74,.5) 46% 54%, transparent 54%) 50% 50% / 26px 26px,
+    var(--slate); border: 2px solid var(--slate-hi); }
+.card .front { transform: rotateY(180deg); background: var(--slate); border: 3px solid var(--c);
+  font-family: var(--display); font-weight: 700; font-size: calc(17px * var(--scale)); color: var(--c); line-height: 1.15; }
+.card.lit { translate: 0 calc(-14px * var(--scale)); }
+.card.lit .back { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold), 0 8px 20px rgba(0,0,0,.45); }
+.card.open { transform: rotateY(180deg); }
+.card.dim { opacity: .45; }
+
+/* демо-режим ?seek=: кадр без анимаций, для проверки раскладки */
+body.still *, body.still *::before, body.still *::after { animation: none !important; transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .note, .note.leaving, #spin.show, #spin.hide, .result.on { animation-duration: .01s; }
+}
+</style>
+</head>
+<body>
+<div id="stack"></div>
+<div id="spin"></div>
+
+<script>
+"use strict";
+const qs = new URLSearchParams(location.search);
+const KEY = qs.get("key") || "";
+const DEMO = qs.has("demo");
+const SEEK = DEMO && qs.has("seek") ? Math.min(1, Math.max(0, +qs.get("seek"))) : null;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let S = {
+  position: "top-right", scale: 1, duration: 7, maxVisible: 4, showFailed: false, showDeaths: true,
+  showMessage: true, impacts: ["good", "bad", "chaos"], exclude: [], sound: true, volume: .5,
+  roulette: true, roulettePosition: "center",
+};
+
+function applySettings(s) {
+  S = Object.assign(S, s || {});
+  // параметры адреса важнее сохранённых — удобно держать два источника в OBS
+  for (const k of ["position", "roulettePosition"]) if (qs.get(k)) S[k] = qs.get(k);
+  if (qs.get("scale")) S.scale = +qs.get("scale") || 1;
+  if (qs.get("sound")) S.sound = qs.get("sound") !== "0";
+  document.documentElement.style.setProperty("--scale", S.scale);
+  $("#stack").className = S.position;
+  $("#spin").className = $("#spin").className.replace(/\b(top|bottom|center)[\w-]*/g, "").trim() + " " + S.roulettePosition;
+}
+
+// ───────── звук (синтез, без файлов) ─────────
+let audio;
+function tone(freq, start, len, type = "sine", gain = 1) {
+  if (!S.sound || S.volume <= 0) return;
+  audio ??= new (window.AudioContext || window.webkitAudioContext)();
+  const t = audio.currentTime + start;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(S.volume * .25 * gain, t + .015);
+  g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + len + .05);
+}
+const chime = {
+  good:  () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .07, .5, "triangle")),
+  bad:   () => { tone(196, 0, .7, "sawtooth", .5); tone(185, .12, .8, "sawtooth", .5); tone(98, 0, .9, "sine"); },
+  chaos: () => [440, 466, 622, 415, 880].forEach((f, i) => tone(f, i * .06, .35, "square", .35)),
+  neutral: () => { tone(660, 0, .25, "sine"); tone(880, .09, .3, "sine"); },
+  death: () => [330, 262, 196, 131].forEach((f, i) => tone(f, i * .18, .6, "triangle")),
+  tick:  () => tone(1800, 0, .04, "square", .25),
+  win:   () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * .08, .6, "triangle")),
+};
+
+// ───────── уведомления ─────────
+const RUNE = { good: "ᚠ", bad: "ᚦ", chaos: "ᛉ", neutral: "ᛁ", death: "✝" };
+function amountText(src) {
+  if (!src || src.amount == null) return "";
+  const n = Number(src.amount);
+  return (Number.isInteger(n) ? n : n.toFixed(2)) + (src.currency ? " " + src.currency : "");
+}
+
+function accept(e) {
+  if (e.test) return true;
+  if (e.kind === "death") return S.showDeaths;
+  if (!e.ok && !S.showFailed) return false;
+  if (e.ok && !S.impacts.includes(e.impact || "neutral")) return false;
+  const hit = x => x && (x.endsWith("*") ? (e.action || "").startsWith(x.slice(0, -1)) : e.action === x);
+  if ((S.exclude || []).some(hit)) return false;
+  return true;
+}
+
+function notify(e) {
+  if (!accept(e)) return;
+  const stack = $("#stack");
+  const death = e.kind === "death";
+  const impact = death ? "bad" : (e.impact || "neutral");
+  const src = e.source || {};
+  const el = document.createElement("div");
+  el.className = `note ${impact}${death ? " death" : ""}${e.ok || death ? "" : " failed"}`;
+  const who = death
+    ? `<b>${esc(e.target || "Викинг")}</b>`
+    : src.user
+      ? `<b>${esc(src.user)}</b>${amountText(src) ? `<span class="amount">${esc(amountText(src))}</span>` : ""}${e.roulette ? "<span>рулетка</span>" : ""}`
+      : `<span>${e.roulette ? "Рулетка" : "Событие"}${e.target ? " для " + esc(e.target) : ""}</span>`;
+  const title = death ? "Смерть" : (e.title || e.action);
+  el.innerHTML = `
+    <div class="rune"><span>${death ? RUNE.death : RUNE[impact] || RUNE.neutral}</span></div>
+    <div>
+      <div class="who">${who}</div>
+      <div class="what">${esc(title)}</div>
+      ${S.showMessage && src.message && !death ? `<div class="msg">${esc(src.message)}</div>` : ""}
+      ${!e.ok && !death && e.message ? `<div class="why">Не сработало: ${esc(e.message)}</div>` : ""}
+      ${death && e.message ? `<div class="why">${esc(e.message)}</div>` : ""}
+    </div>
+    <div class="timer" style="animation-duration:${S.duration}s"></div>`;
+  stack.appendChild(el);
+  (death ? chime.death : chime[impact] || chime.neutral)();
+
+  const live = [...stack.children].filter(n => !n.classList.contains("leaving"));
+  while (live.length > S.maxVisible) dismiss(live.shift());
+  setTimeout(() => dismiss(el), S.duration * 1000);
+}
+function dismiss(el) {
+  if (!el.isConnected || el.classList.contains("leaving")) return;
+  el.classList.add("leaving");
+  setTimeout(() => el.remove(), 460);
+}
+
+// ───────── рулетка ─────────
+const spinQueue = [];
+let spinning = false;
+function enqueueSpin(s) {
+  if (!S.roulette) return;
+  spinQueue.push(s);
+  if (!spinning) runSpins();
+}
+async function runSpins() {
+  spinning = true;
+  while (spinQueue.length) {
+    try { await playSpin(spinQueue.shift()); } catch (err) { console.error(err); }
+  }
+  spinning = false;
+}
+
+const easeOut = t => 1 - Math.pow(1 - t, 4);
+function color(impact) { return `var(--${impact || "neutral"})`; }
+
+async function playSpin(s) {
+  const box = $("#spin");
+  const dur = Math.max(0, s.durationMs || 0);
+  const viewer = s.source?.user ? `<small>крутит ${esc(s.source.user)}</small>` : "";
+  box.innerHTML = `<div class="spin-title">${esc(s.title)}${viewer}</div><div class="stage"></div>
+    <div class="result" style="--c:${color(s.items[s.winner]?.impact)}">${esc(s.winnerTitle)}</div>`;
+  box.classList.remove("hide");
+  box.classList.add("show");
+  const stage = $(".stage", box);
+  const result = $(".result", box);
+
+  if (dur > 0) {
+    if (s.animation === "slot") await slot(stage, s, dur);
+    else if (s.animation === "cards") await cards(stage, s, dur);
+    else await wheel(stage, s, dur);
+  }
+  result.classList.add("on");
+  chime.win();
+  await sleep(3200);
+  box.classList.add("hide");
+  await sleep(500);
+  box.classList.remove("show", "hide");
+  box.innerHTML = "";
+}
+
+function wheel(stage, s, dur) {
+  const items = s.items.filter(i => i.weight > 0);
+  const winItem = s.items[s.winner];
+  const total = items.reduce((a, i) => a + i.weight, 0);
+  const R = 200, C = 210;
+  let a0 = 0, segs = "", labels = "", winMid = 0, winSpan = 0;
+  items.forEach((it, i) => {
+    const span = it.weight / total * 360;
+    const a1 = a0 + span;
+    const p = a => [C + R * Math.sin(a * Math.PI / 180), C - R * Math.cos(a * Math.PI / 180)];
+    const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    const shade = i % 2 ? 62 : 78;
+    segs += `<path d="M${C},${C} L${x0},${y0} A${R},${R} 0 ${span > 180 ? 1 : 0} 1 ${x1},${y1} Z"
+      fill="color-mix(in srgb, ${color(it.impact)} ${shade}%, #1f2935)" stroke="#1f2935" stroke-width="2"/>`;
+    const mid = a0 + span / 2;
+    const fs = Math.max(9, Math.min(17, span * 0.9));
+    const text = it.title.length > 18 ? it.title.slice(0, 17) + "…" : it.title;
+    labels += `<text transform="rotate(${mid} ${C} ${C}) translate(${C} ${C - R + 16}) rotate(90)" font-size="${fs}"
+      font-family="Bahnschrift, Segoe UI, sans-serif" font-weight="700" fill="#1a222c" dominant-baseline="middle">${esc(text)}</text>`;
+    if (it === winItem) { winMid = mid; winSpan = span; }
+    a0 = a1;
+  });
+  stage.innerHTML = `<div class="wheel-box">
+    <svg class="wheel" viewBox="0 0 420 420"><g class="rot">
+      <circle cx="${C}" cy="${C}" r="${R + 6}" fill="#1f2935"/>${segs}${labels}
+      <circle cx="${C}" cy="${C}" r="${R + 6}" fill="none" stroke="#d9b44a" stroke-width="5"/></g></svg>
+    <svg class="pointer" viewBox="0 0 34 44"><path d="M17 44 L2 8 Q17 -4 32 8 Z" fill="#d9b44a" stroke="#1f2935" stroke-width="2"/></svg>
+    <div class="hub"></div></div>`;
+  const g = $(".rot", stage);
+  g.style.transformOrigin = "210px 210px";
+  // сектор победителя приходит под стрелку (вверх); случайный сдвиг внутри сектора
+  const jitter = (Math.random() - .5) * winSpan * .7;
+  const target = 360 * (5 + Math.floor(dur / 1500)) + (360 - winMid) + jitter;
+  return animate(dur, t => {
+    const ang = target * easeOut(t);
+    g.style.transform = `rotate(${ang}deg)`;
+    return ang;
+  }, (prev, cur) => {
+    // щелчок на каждой границе секторов (примерно)
+    if (Math.floor(cur / (360 / Math.max(items.length, 1))) !== Math.floor(prev / (360 / Math.max(items.length, 1)))) chime.tick();
+  });
+}
+
+function slot(stage, s, dur) {
+  const items = s.items.filter(i => i.weight > 0);
+  const winItem = s.items[s.winner];
+  const rows = [];
+  const loops = Math.max(4, Math.ceil(dur / 600));
+  for (let l = 0; l < loops; l++) for (const it of shuffle(items)) rows.push(it);
+  // победитель — в последнем «обороте», с запасом снизу
+  const winIndex = rows.length;
+  rows.push(winItem, ...shuffle(items).slice(0, 2));
+  stage.innerHTML = `<div class="slot"><div class="reel">${rows.map(it =>
+    `<div style="--c:${color(it.impact)}">${esc(it.title)}</div>`).join("")}</div></div>`;
+  const reel = $(".reel", stage);
+  const h = reel.firstElementChild.getBoundingClientRect().height;
+  const target = (winIndex - 1) * h;
+  return animate(dur, t => {
+    const y = target * easeOut(t);
+    reel.style.transform = `translateY(${-y}px)`;
+    return Math.floor(y / h);
+  }, (prev, cur) => { if (cur !== prev) chime.tick(); });
+}
+
+async function cards(stage, s, dur) {
+  const all = s.items.filter(i => i.weight > 0);
+  const winItem = s.items[s.winner];
+  const others = shuffle(all.filter(i => i !== winItem)).slice(0, 6);
+  const deck = shuffle([winItem, ...others]);
+  const winPos = deck.indexOf(winItem);
+  stage.innerHTML = `<div class="cards">${deck.map(it => `<div class="card" style="--c:${color(it.impact)}">
+    <div class="face back"></div><div class="face front">${esc(it.title)}</div></div>`).join("")}</div>`;
+  const els = [...stage.querySelectorAll(".card")];
+  // подсветка бегает по картам, замедляясь, и останавливается на победителе
+  const hops = deck.length * Math.max(2, Math.round(dur / 1400)) + winPos;
+  const hopTime = (dur - 700);
+  let lit = -1;
+  const start = performance.now();
+  for (let i = 0; i <= hops; i++) {
+    const at = hopTime * easeInv(i / hops);
+    const wait = start + at - performance.now();
+    if (wait > 0) await sleep(wait);
+    if (lit >= 0) els[lit].classList.remove("lit");
+    lit = i % deck.length;
+    els[lit].classList.add("lit");
+    chime.tick();
+  }
+  await sleep(300);
+  els[winPos].classList.add("open");
+  await sleep(400);
+  els.forEach((c, i) => { if (i !== winPos) { c.classList.add("open", "dim"); } });
+}
+// обратная к easeOut: время i-го прыжка растёт к концу
+function easeInv(x) { return 1 - Math.pow(1 - x, 1 / 4); }
+
+function animate(dur, frame, onStep) {
+  if (SEEK !== null) { frame(SEEK); return new Promise(() => {}); }
+  return new Promise(res => {
+    const start = performance.now();
+    let prev = frame(0);
+    const tick = now => {
+      const t = Math.min(1, (now - start) / dur);
+      const cur = frame(t);
+      if (onStep) onStep(prev, cur);
+      prev = cur;
+      if (t < 1) requestAnimationFrame(tick); else res();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// ───────── подключение ─────────
+async function loadSettings() {
+  try {
+    const r = await fetch("/api/_meta/overlay?key=" + encodeURIComponent(KEY));
+    const j = await r.json();
+    if (j.ok) applySettings(j.data);
+  } catch { /* мод ещё не запущен — повторим при переподключении */ }
+}
+
+function connect() {
+  const es = new EventSource("/api/_meta/stream?key=" + encodeURIComponent(KEY));
+  es.addEventListener("action", m => notify(JSON.parse(m.data)));
+  es.addEventListener("notify", m => notify(JSON.parse(m.data)));
+  es.addEventListener("spin", m => enqueueSpin(JSON.parse(m.data)));
+  es.addEventListener("overlay-settings", m => applySettings(JSON.parse(m.data)));
+  es.addEventListener("open", loadSettings);
+}
+
+function demo() {
+  document.body.classList.add("demo");
+  if (SEEK !== null) document.body.classList.add("still");
+  S.sound = false;
+  applySettings({});
+  const items = [
+    { title: "Золотой дождь", weight: 2, impact: "good" }, { title: "Метеоритный дождь", weight: 1, impact: "bad" },
+    { title: "Невидимость", weight: 2, impact: "good" }, { title: "Раздевание", weight: 1, impact: "bad" },
+    { title: "Торнадо", weight: 1, impact: "chaos" }, { title: "Праздник викингов", weight: 1, impact: "good" },
+    { title: "Проклятие шума", weight: 2, impact: "bad" }, { title: "Визит Модер", weight: 1, impact: "chaos" },
+  ];
+  notify({ kind: "action", ok: true, impact: "good", title: "Золотой дождь", source: { user: "Odin", amount: 300, currency: "RUB", message: "На новый топор, ярл!" } });
+  setTimeout(() => notify({ kind: "action", ok: true, impact: "bad", title: "Метеоритный дождь", source: { user: "Loki_the_trickster", amount: 150, currency: "RUB" } }), 400);
+  setTimeout(() => notify({ kind: "action", ok: true, impact: "chaos", title: "Торнадо", roulette: "default", source: { user: "Freya" } }), 800);
+  setTimeout(() => notify({ kind: "death", target: "ApiTestBot", message: "через 12 с после «Метеоритный дождь»" }), 1200);
+  S.duration = 600;
+  const anim = qs.get("demo") || "wheel";
+  setTimeout(() => enqueueSpin({ title: "Рулетка событий", animation: anim, durationMs: +(qs.get("ms") || 4000), items,
+    winner: 4, winnerTitle: "Торнадо", source: { user: "Freya" } }), 300);
+}
+
+applySettings({});
+if (DEMO) demo();
+else { loadSettings(); connect(); }
+</script>
+</body>
+</html>

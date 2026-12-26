@@ -146,7 +146,7 @@ namespace ValheimStreamerApi.Core
 
                 var access = Access(request);
                 bool isMeta = path.StartsWith("/api/_meta/");
-                if (access == KeyAccess.None || (access == KeyAccess.Overlay && !MetaApi.IsOverlayAllowed(path)))
+                if (access == KeyAccess.None || (access == KeyAccess.Overlay && !MetaApi.IsOverlayAllowed(path, request.HttpMethod)))
                 {
                     status = await WriteResult(response, requestId,
                         ActionResult.Error(ErrorCodes.Unauthorized, "Неверный или отсутствующий ключ (заголовок X-Api-Key)"));
@@ -177,7 +177,9 @@ namespace ValheimStreamerApi.Core
                 string bodyText = ReadBody(request);
                 string actionId = path.Substring("/api/".Length);
 
-                if (_registry.TryGet(actionId, out var def))
+                var roulette = System.Text.RegularExpressions.Regex.Match(actionId, "^roulette/([A-Za-z0-9_-]+)/(spin|preview)$");
+                bool isAction = _registry.TryGet(actionId, out var def);
+                if (isAction || roulette.Success)
                 {
                     JObject body;
                     try
@@ -188,6 +190,14 @@ namespace ValheimStreamerApi.Core
                     {
                         status = await WriteResult(response, requestId,
                             ActionResult.Error(ErrorCodes.BadRequest, "Тело запроса — не JSON-объект: " + ex.Message));
+                        return;
+                    }
+
+                    if (!isAction)
+                    {
+                        var spin = RouletteService.Spin(roulette.Groups[1].Value, body, requestId,
+                            execute: roulette.Groups[2].Value == "spin");
+                        status = await WriteResult(response, requestId, await WithGuard(spin, 120_000));
                         return;
                     }
 

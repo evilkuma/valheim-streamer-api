@@ -33,6 +33,7 @@ namespace ValheimStreamerApi
             EventJournal.Initialize();
             Stats.Initialize();
             Cooldowns.Apply(Registry, Router.Limiter);
+            RouletteService.Initialize(Registry, Router);
             Services.CustomPrefabs.Define();
 
             Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());

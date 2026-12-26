@@ -54,6 +54,57 @@ namespace ValheimStreamerApi.Core
                 };
             }
 
+            foreach (var (verb, summary, description) in new[]
+            {
+                ("spin", "Прокрутить рулетку",
+                 "Выбирает событие (ответ сразу: winner, title, queued), показывает анимацию на оверлее и выполняет событие после неё. " +
+                 "\"wait\": true — ответить после выполнения. Перезарядка рулетки — ошибка cooldown, очередь больше 10 — busy."),
+                ("preview", "Проверить анимацию рулетки", "То же, что spin, но событие не выполняется и перезарядка не начинается."),
+            })
+            {
+                paths["/api/roulette/{id}/" + verb] = new JObject
+                {
+                    ["post"] = new JObject
+                    {
+                        ["tags"] = new JArray("roulette"),
+                        ["operationId"] = "roulette_" + verb,
+                        ["summary"] = summary,
+                        ["description"] = description,
+                        ["parameters"] = new JArray(new JObject
+                        {
+                            ["name"] = "id", ["in"] = "path", ["required"] = true,
+                            ["description"] = "Id рулетки из веб-интерфейса (раздел «Рулетки»)",
+                            ["schema"] = new JObject { ["type"] = "string" },
+                        }),
+                        ["requestBody"] = new JObject
+                        {
+                            ["required"] = false,
+                            ["content"] = new JObject
+                            {
+                                ["application/json"] = new JObject
+                                {
+                                    ["schema"] = new JObject
+                                    {
+                                        ["type"] = "object",
+                                        ["properties"] = new JObject
+                                        {
+                                            ["playerName"] = new JObject { ["type"] = "string" },
+                                            ["source"] = new JObject { ["$ref"] = "#/components/schemas/Source" },
+                                            ["wait"] = new JObject { ["type"] = "boolean", ["default"] = false },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                        ["responses"] = new JObject
+                        {
+                            ["200"] = Ref("Успех", "Success"),
+                            ["default"] = Ref("Ошибка (код в error.code)", "Error"),
+                        },
+                    },
+                };
+            }
+
             return new JObject
             {
                 ["openapi"] = "3.0.3",
