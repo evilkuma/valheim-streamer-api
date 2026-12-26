@@ -28,13 +28,20 @@
 
 ## 1. Ядро
 
-- ⬜ Реестр действий (Client / Server), метаданные параметров для UI/OpenAPI
-- ⬜ Диспетчер на главном потоке
-- ⬜ RPC-транспорт: id запроса, req/res, таймауты, handshake версий
-- ⬜ HTTP: `{ok,data}` / `{ok:false,error}`, коды ответов, токен `X-Api-Key`, `BindAddress=0.0.0.0`
-- ⬜ Режимы: клиентский HTTP (основной), серверный HTTP (опция), хост и одиночная игра
-- ⬜ Ретрансляция на другого игрока (`playerName`), серверный флаг `AllowCrossPlayer`
-- ⬜ Поле `source` (`user`, `amount`, `currency`, `platform`, `message`)
+🟨 = код написан и собирается, в игре ещё не проверен.
+
+- 🟨 Реестр действий (Client / Server), метаданные параметров для UI/OpenAPI — `src/Core/ActionRegistry.cs`, `ActionDefinition.cs`
+- 🟨 Диспетчер на главном потоке — `src/Core/MainThread.cs`
+- 🟨 RPC-транспорт: id запроса, req/res, таймауты, handshake версий — `src/Core/NetTransport.cs`
+- 🟨 HTTP: `{ok,data}` / `{ok:false,error}`, коды ответов, токен `X-Api-Key`, `BindAddress=0.0.0.0` — `src/Core/ApiHttpServer.cs`
+- 🟨 Режимы: клиентский HTTP (основной), серверный HTTP (опция), хост и одиночная игра — `src/Core/ActionRouter.cs`
+- 🟨 Ретрансляция на другого игрока (`playerName`), серверный флаг `AllowCrossPlayer`
+- 🟨 Поле `source` (`user`, `amount`, `currency`, `platform`, `message`)
+- 🟨 Кулдауны действий и общий лимит запросов (Y3) — `src/Core/RateLimiter.cs` (переопределение кулдаунов из UI — этап 4)
+- 🟨 Мост к старым контроллерам до их переноса (`src/Core/LegacyBridge.cs`): работает только при HTTP на сервере; старые обработчики теперь на главном потоке; рекурсия RPC (п. 1) устранена и в старом коде
+- 🟨 Newtonsoft.Json из игры (Y1)
+- 🟨 Тестовые действия `system/ping` (клиент) и `system/server-ping` (сервер)
+- ⬜ Проверка в игре: одиночная игра, клиент + выделенный сервер, хост + клиент
 
 ## 2. Перенос действий
 

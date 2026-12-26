@@ -35,14 +35,15 @@ Get-ChildItem $OutputDir -Filter "*.dll" | ForEach-Object {
     Write-Host "  - $($_.Name) ($size)" -ForegroundColor White
 }
 
-$dll     = "$OutputDir\ValheimStreamerApi.dll"
-$jsonDll = "$OutputDir\Newtonsoft.Json.dll"
+$dll = "$OutputDir\ValheimStreamerApi.dll"
 
 if (Test-Path $dll) {
     foreach ($dir in @($DeployServer, $DeployClient)) {
         if (!(Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         Copy-Item $dll $dir -Force
-        if (Test-Path $jsonDll) { Copy-Item $jsonDll $dir -Force }
+        # Newtonsoft.Json больше не поставляется: используется копия из игры. Удаляем старую.
+        $staleJson = Join-Path $dir "Newtonsoft.Json.dll"
+        if (Test-Path $staleJson) { Remove-Item $staleJson -Force }
         Write-Host "Deployed to: $dir" -ForegroundColor Green
     }
 }

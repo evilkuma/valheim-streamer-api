@@ -1,56 +1,71 @@
-using System;
-using System.Collections.Concurrent;
 using System.Reflection;
 using BepInEx;
-using BepInEx.Configuration;
 using HarmonyLib;
+using ValheimStreamerApi.Core;
 
 namespace ValheimStreamerApi
 {
-    [BepInPlugin("ru.evilkuma.valheimstreamerapi", "Valheim Streamer API", "1.0.0")]
+    [BepInPlugin(Guid, "Valheim Streamer API", Version)]
     public class ValheimStreamerApiPlugin : BaseUnityPlugin
     {
-        public static ValheimStreamerApiPlugin Instance;
+        public const string Guid    = "ru.evilkuma.valheimstreamerapi";
+        public const string Version = "1.0.0";
 
-        private ConfigEntry<int> _port;
-        private HttpServer _httpServer;
+        public static ValheimStreamerApiPlugin Instance { get; private set; }
 
-        private readonly ConcurrentQueue<Action> _mainThreadQueue = new ConcurrentQueue<Action>();
+        public ApiConfig      ApiConfig { get; private set; }
+        public ActionRegistry Registry  { get; private set; }
+        public NetTransport   Transport { get; private set; }
+        public ActionRouter   Router    { get; private set; }
 
-        public void EnqueueOnMainThread(Action action) => _mainThreadQueue.Enqueue(action);
-
-        private void Update()
-        {
-            while (_mainThreadQueue.TryDequeue(out var action))
-                action();
-        }
+        private LegacyBridge  _legacy;
+        private ApiHttpServer _http;
 
         private void Awake()
         {
             Instance = this;
-            Log.Initialize(base.Logger);
-            _port = Config.Bind("Server", "Port", 8080, "HTTP порт. Требует перезапуска.");
+            Log.Initialize(Logger);
+            MainThread.Initialize();
+
+            ApiConfig = new ApiConfig(Config);
+            Registry  = ActionRegistry.Discover();
+            Transport = new NetTransport(ApiConfig, Version);
+            Router    = new ActionRouter(ApiConfig, Registry, Transport, new RateLimiter(ApiConfig));
+            _legacy   = new LegacyBridge();
+
             Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());
-        }
 
-        // Вызывается из Game.Start Postfix — ZNet.m_isServer уже доступен
-        internal void OnGameStart()
-        {
-            var httpEvents = ApiController.Init();
-
-            if (ZNet.instance != null && ZNet.instance.IsServer())
+            // HTTP живёт всё время работы игры: в меню действия отвечают not_in_game,
+            // а порт не нужно заново открывать при каждом входе в мир.
+            if (ApiConfig.HttpEnabled.Value)
             {
-                _httpServer = new HttpServer(_port.Value, httpEvents);
-                _httpServer.Start();
-                Log.LogInfo($"HTTP Server: http://localhost:{_port.Value}");
+                _http = new ApiHttpServer(ApiConfig, Registry, Router, _legacy, Version);
+                _http.Start();
+            }
+            else
+            {
+                Log.LogInfo("HTTP API выключен (Http.Enabled = false)");
             }
 
-            Log.LogInfo("=== Valheim Streamer API загружен ===");
+            Log.LogInfo($"=== Valheim Streamer API {Version} загружен ===");
+        }
+
+        private void Update()
+        {
+            MainThread.Pump();
+            Transport.Tick();
+        }
+
+        /// <summary>Вызывается из Game.Start Postfix: ZNet и ZRoutedRpc уже созданы для нового мира.</summary>
+        internal void OnWorldStart()
+        {
+            Transport.RegisterRpcs();
+            _legacy.OnWorldStart();
         }
 
         private void OnDestroy()
         {
-            _httpServer?.Dispose();
+            _http?.Dispose();
         }
     }
 }

@@ -132,7 +132,7 @@ namespace ValheimStreamerApi
     {
         private static void Postfix()
         {
-            ValheimStreamerApiPlugin.Instance?.OnGameStart();
+            ValheimStreamerApiPlugin.Instance?.OnWorldStart();
         }
     }
 }

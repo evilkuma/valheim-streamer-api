@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net;
 using System.Reflection;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -13,7 +12,7 @@ namespace ValheimStreamerApi
         protected string http = "";
         protected string rpc = "";
 
-        private readonly Dictionary<string, Func<HttpListenerRequest, Task<object>>> _httpActions = new();
+        private readonly Dictionary<string, Func<string, Task<object>>> _httpActions = new();
         private readonly Dictionary<string, Func<string, object>> _rpcActions = new();
 
         public async Task<object> HandleHttp(object sender, EventArgs args)
@@ -24,7 +23,7 @@ namespace ValheimStreamerApi
             string action = dataArgs.Action == null ? "main" : dataArgs.Action.ToLower();
 
             if (_httpActions.TryGetValue(action, out var handler))
-                return await handler(dataArgs.Request);
+                return await handler(dataArgs.Body);
 
             return new { error = "undefined action" };
         }
@@ -32,19 +31,31 @@ namespace ValheimStreamerApi
         public void HandleRpc(ZPackage pkg)
         {
             var (action, json) = RpcManager.Unpack(pkg);
-            object result = new { status = "not action" };
 
-            if (action != null && _rpcActions.TryGetValue(action, out var handler))
+            // Пакет без известного действия — это опоздавший или чужой ответ, а не запрос.
+            // Отвечать на него нельзя: ответ на сервере снова попадал сюда же → бесконечная рекурсия.
+            if (action == null || !_rpcActions.TryGetValue(action, out var handler))
+                return;
+
+            object result;
+            try
+            {
                 result = handler(json);
+            }
+            catch (Exception ex)
+            {
+                Log.LogError($"Ошибка в RPC-действии {rpc}/{action}: {ex}");
+                result = new { error = ex.Message };
+            }
 
             RpcManager.SendMessage(rpc, RpcManager.GetServerId(), result);
         }
 
         protected void RegisterHttpAction<TData>(string action, Func<TData, Task<object>> handler)
         {
-            _httpActions[action.ToLower()] = async request =>
+            _httpActions[action.ToLower()] = async body =>
             {
-                var data = JsonParser.Parse<TData>(request);
+                var data = JsonParser.Parse<TData>(string.IsNullOrWhiteSpace(body) ? "{}" : body);
                 return await handler(data);
             };
         }

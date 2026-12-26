@@ -1,36 +1,31 @@
-using System.IO;
-using System.Net;
 using Newtonsoft.Json;
 
 namespace ValheimStreamerApi
 {
     public static class JsonParser
     {
-        public static TResult Parse<TResult>(HttpListenerRequest request)
+        public static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
-            string requestBody;
-            using (var reader = new StreamReader(request.InputStream, request.ContentEncoding))
-            {
-                requestBody = reader.ReadToEnd();
-            }
+            NullValueHandling     = NullValueHandling.Ignore,
+            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
+        };
 
-            return JsonConvert.DeserializeObject<TResult>(requestBody);
-        }
+        public static readonly JsonSerializer Serializer = JsonSerializer.Create(Settings);
 
         public static TResult Parse<TResult>(string value)
         {
-            return JsonConvert.DeserializeObject<TResult>(value);
+            return JsonConvert.DeserializeObject<TResult>(value, Settings);
         }
 
         public static TResult Parse<TResult>(ZPackage pkg)
         {
             string jsonData = pkg.ReadString();
-            return JsonConvert.DeserializeObject<TResult>(jsonData);
+            return JsonConvert.DeserializeObject<TResult>(jsonData, Settings);
         }
 
         public static string Serialize(object data)
         {
-            return JsonConvert.SerializeObject(data, Formatting.Indented);
+            return JsonConvert.SerializeObject(data, Formatting.None, Settings);
         }
     }
 }
