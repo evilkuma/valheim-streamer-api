@@ -46,6 +46,10 @@
       <HintPath>$(VALHEIM_INSTALL)\valheim_server_Data\Managed\UnityEngine.AnimationModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="assembly_guiutils">
+      <HintPath>$(VALHEIM_INSTALL)\valheim_server_Data\Managed\assembly_guiutils.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(VALHEIM_INSTALL)\valheim_server_Data\Managed\Newtonsoft.Json.dll</HintPath>
       <Private>False</Private>
