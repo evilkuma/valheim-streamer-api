@@ -18,6 +18,9 @@ namespace ValheimStreamerApi
         private Light _light;
         private float _baseIntensity;
 
+        /// <summary>Наносит урон только у игрока, вызвавшего событие; у остальных — только визуал.</summary>
+        public bool DealsDamage = true;
+
         private void Start()
         {
             _light = GetComponentInChildren<Light>();
@@ -80,7 +83,8 @@ namespace ValheimStreamerApi
                     }
                     else
                     {
-                        _light.intensity = 0f;
+                        // Слабое свечение всегда: мину можно заметить и обойти (или подорвать специально).
+                        _light.intensity = _baseIntensity * 0.15f;
                     }
                 }
                 yield return null;
@@ -115,6 +119,7 @@ namespace ValheimStreamerApi
             if (fx != null) Object.Instantiate(fx, transform.position, Quaternion.identity);
 
             var damaged = new HashSet<IDestructible>();
+            if (DealsDamage)
             foreach (var col in Physics.OverlapSphere(transform.position, ExplosionRadius))
             {
                 var dest = col.GetComponentInParent<IDestructible>();

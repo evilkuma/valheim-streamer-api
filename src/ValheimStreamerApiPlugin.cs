@@ -54,12 +54,14 @@ namespace ValheimStreamerApi
         {
             MainThread.Pump();
             Transport.Tick();
+            Services.WeatherService.Tick();
         }
 
         /// <summary>Вызывается из Game.Start Postfix: ZNet и ZRoutedRpc уже созданы для нового мира.</summary>
         internal void OnWorldStart()
         {
             Transport.RegisterRpcs();
+            Broadcast.RegisterRpc();
             _legacy.OnWorldStart();
         }
 

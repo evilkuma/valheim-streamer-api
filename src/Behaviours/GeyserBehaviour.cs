@@ -15,8 +15,17 @@ namespace ValheimStreamerApi
         private Light _light;
         private float _baseIntensity;
 
+        /// <summary>Наносит урон только у игрока, вызвавшего событие; у остальных — только визуал.</summary>
+        public bool DealsDamage = true;
+        /// <summary>Общий seed: у всех клиентов извержения идут по одному расписанию.</summary>
+        public int Seed;
+        private System.Random _rng;
+
+        private float NextRange(float min, float max) => min + (float)_rng.NextDouble() * (max - min);
+
         private void Start()
         {
+            _rng = new System.Random(Seed);
             _light = GetComponent<Light>();
             if (_light != null) _baseIntensity = _light.intensity;
 
@@ -32,13 +41,13 @@ namespace ValheimStreamerApi
 
         private IEnumerator GeyserCycleRoutine()
         {
-            yield return new WaitForSeconds(Random.Range(0f, MaxRestTime));
+            yield return new WaitForSeconds(NextRange(0f, MaxRestTime));
 
             while (this != null)
             {
                 // Фаза покоя — рандомная пауза
                 if (_light != null) _light.intensity = _baseIntensity * 0.25f;
-                yield return new WaitForSeconds(Random.Range(MinRestTime, MaxRestTime));
+                yield return new WaitForSeconds(NextRange(MinRestTime, MaxRestTime));
 
                 if (this == null) yield break;
 
@@ -84,6 +93,7 @@ namespace ValheimStreamerApi
 
             // Наш урон — ровно один раз в момент взрыва
             var damaged = new HashSet<IDestructible>();
+            if (DealsDamage)
             foreach (var col in Physics.OverlapSphere(transform.position, EruptionRadius))
             {
                 var dest = col.GetComponentInParent<IDestructible>();

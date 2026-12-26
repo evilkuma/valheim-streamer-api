@@ -38,6 +38,9 @@ namespace ValheimStreamerApi.Core
 
         internal ActionRouter Router { get; set; }
 
+        /// <summary>Настройки мода на этом узле.</summary>
+        public ApiConfig Config => ValheimStreamerApiPlugin.Instance.ApiConfig;
+
         /// <summary>Локальный игрок (для клиентских действий). Проверен роутером: жив и существует.</summary>
         public Player Player => Player.m_localPlayer;
 
