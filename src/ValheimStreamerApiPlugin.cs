@@ -9,7 +9,7 @@ namespace ValheimStreamerApi
     public class ValheimStreamerApiPlugin : BaseUnityPlugin
     {
         public const string Guid    = "ru.evilkuma.valheimstreamerapi";
-        public const string Version = "1.0.0";
+        public const string Version = "0.9.0";
 
         public static ValheimStreamerApiPlugin Instance { get; private set; }
 

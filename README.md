@@ -15,7 +15,7 @@ BepInEx-мод для Valheim: зрители стрима запускают с
 
 Нужен [BepInExPack для Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/) (BepInEx 5.4+).
 
-Скопируйте `ValheimStreamerApi.dll` в `BepInEx/plugins/`:
+Скачайте архив `ValheimStreamerApi-<версия>.zip` со страницы [Releases](https://github.com/evilkuma/valheim-streamer-api/releases) и распакуйте его в папку игры — `ValheimStreamerApi.dll` окажется в `BepInEx/plugins/valheim-streamer-api/`. Ставить нужно сюда:
 
 | Где | Зачем |
 |---|---|
@@ -232,7 +232,7 @@ HTTP-код соответствует ошибке: `400` — неверные 
 
 ---
 
-## Если раньше стояла версия до 1.0
+## Если раньше стояла старая версия (1.0.0, до переработки)
 
 - Нужен ключ: заголовок `X-Api-Key` или `?key=`. Без него — `401`.
 - Новый формат ответа: `{"ok": …, "id": …, "data" | "error"}` с HTTP-кодом по ошибке.
