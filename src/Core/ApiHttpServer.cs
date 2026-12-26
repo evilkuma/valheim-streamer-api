@@ -52,14 +52,17 @@ namespace ValheimStreamerApi.Core
 
             int port = _config.Port.Value;
             string bind = (_config.BindAddress.Value ?? "").Trim();
+            bool loopback = bind == "127.0.0.1" || bind.Equals("localhost", StringComparison.OrdinalIgnoreCase);
             string host = bind == "" || bind == "0.0.0.0" || bind == "*" ? "*"
-                        : bind == "127.0.0.1" ? "localhost"
+                        : loopback ? "127.0.0.1"
                         : bind;
 
             try
             {
                 _listener = new HttpListener();
                 _listener.Prefixes.Add($"http://{host}:{port}/");
+                // Mono привязывает "localhost" к ::1, а "127.0.0.1" — к IPv4: для локального режима нужны оба.
+                if (loopback) _listener.Prefixes.Add($"http://localhost:{port}/");
                 _listener.Start();
             }
             catch (Exception ex)
