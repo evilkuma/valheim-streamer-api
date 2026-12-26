@@ -1,13 +1,19 @@
-using System.Collections;
 using UnityEngine;
+using ValheimStreamerApi.Services;
 
 namespace ValheimStreamerApi
 {
+    /// <summary>
+    /// Дракон-спутник: дружественный, следует за игроком, живёт Lifetime секунд
+    /// (общий механизм временных объектов). В имени — обратный отсчёт.
+    /// </summary>
     public class DragonCompanionBehaviour : MonoBehaviour
     {
-        private const float  Lifetime    = 300f;
-        private const string BaseName    = "Дракон";
-        private const string ZdoExpireAt = "StreamerApi.DragonExpireAt";
+        public const  float  Lifetime = 300f;
+        private const string BaseName = "Дракон";
+
+        // Ключ срока жизни из старых версий мода (секунды мира, float)
+        private static readonly int LegacyExpireKey = "StreamerApi.DragonExpireAt".GetStableHashCode();
 
         private Character _character;
         private ZNetView  _nview;
@@ -41,51 +47,35 @@ namespace ValheimStreamerApi
             if (tameable != null) tameable.m_commandable = true;
         }
 
-        // Вызывается только при первом спавне из SpawnApiController
+        /// <summary>Вызывается только при первом спавне.</summary>
         public void Init(Player owner)
         {
-            if (_nview != null && _nview.IsValid())
-                _nview.GetZDO().Set(ZdoExpireAt, (float)(ZNet.instance.GetTimeSeconds() + Lifetime));
-
+            WorldObjects.MakeTemporary(gameObject, Lifetime);
             GetComponent<Tameable>()?.Command(owner);
         }
 
         private void Start()
         {
             if (_nview == null || !_nview.IsValid()) return;
-
-            float expireAt = _nview.GetZDO().GetFloat(ZdoExpireAt, 0f);
-            if (expireAt <= 0f)
-            {
-                expireAt = (float)(ZNet.instance.GetTimeSeconds() + Lifetime);
-                _nview.GetZDO().Set(ZdoExpireAt, expireAt);
-            }
-
-            float remaining = expireAt - (float)ZNet.instance.GetTimeSeconds();
-            if (remaining <= 0f)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            StartCoroutine(LifetimeRoutine(remaining));
-            StartCoroutine(NameUpdateRoutine(expireAt));
+            InvokeRepeating(nameof(UpdateName), 0f, 1f);
         }
 
-        private IEnumerator LifetimeRoutine(float remaining)
+        private void UpdateName()
         {
-            yield return new WaitForSeconds(remaining);
-            if (this != null) Destroy(gameObject);
+            if (_nview == null || !_nview.IsValid()) return;
+            var left = WorldObjects.Remaining(_nview);
+            if (left == null && _nview.IsOwner()) left = MigrateLegacy();
+            if (_character != null && left != null)
+                _character.m_name = $"{BaseName} [{Mathf.CeilToInt(left.Value)}с]";
         }
 
-        private IEnumerator NameUpdateRoutine(float expireAt)
+        /// <summary>Дракон из старой версии мода: переносим срок на общий механизм.</summary>
+        private float MigrateLegacy()
         {
-            while (this != null && _character != null)
-            {
-                float left = Mathf.Max(0f, expireAt - (float)ZNet.instance.GetTimeSeconds());
-                _character.m_name = $"{BaseName} [{Mathf.CeilToInt(left)}с]";
-                yield return new WaitForSeconds(1f);
-            }
+            float legacy = _nview.GetZDO().GetFloat(LegacyExpireKey, 0f);
+            float remaining = Mathf.Max(0f, legacy - (float)ZNet.instance.GetTimeSeconds());
+            WorldObjects.MakeTemporary(gameObject, remaining);
+            return remaining;
         }
     }
 }

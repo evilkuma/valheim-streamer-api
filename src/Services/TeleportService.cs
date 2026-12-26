@@ -88,11 +88,9 @@ namespace ValheimStreamerApi.Services
             // Доводка: если игрок под землёй или висит в воздухе — ставим на поверхность без урона от падения.
             yield return null;
             Vector3 pos = player.transform.position;
-            float ground = ZoneSystem.instance.GetSolidHeight(pos);
-            float surface = Mathf.Max(ground, ZoneSystem.instance.m_waterLevel);
-            if (pos.y < ground - 0.5f || (!knownHeight && pos.y > surface + 3f))
+            if (TryFixHeight(pos, knownHeight, out float fixedY))
             {
-                pos.y = surface + 0.5f;
+                pos.y = fixedY;
                 player.transform.position = pos;
                 var body = player.GetComponent<Rigidbody>();
                 if (body != null) body.linearVelocity = Vector3.zero;
@@ -101,6 +99,46 @@ namespace ValheimStreamerApi.Services
 
             pos = player.transform.position;
             tcs.TrySetResult(new Result { x = pos.x, y = pos.y, z = pos.z, distance = Vector3.Distance(from, pos) });
+        }
+
+        private static readonly int SolidMask =
+            LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain");
+
+        /// <summary>
+        /// Опора — рельеф, а не первый объект сверху: луч с большой высоты попадает в кроны деревьев.
+        /// Под землёй → ставим на рельеф (с учётом низких камней и построек над ним).
+        /// Высоко в воздухе (высота была оценкой) → ставим на то, что прямо под игроком.
+        /// </summary>
+        private static bool TryFixHeight(Vector3 pos, bool knownHeight, out float y)
+        {
+            var zs = ZoneSystem.instance;
+            float terrain = zs.GetGroundHeight(pos);
+            float water = zs.m_waterLevel;
+
+            if (pos.y < terrain - 0.5f)
+            {
+                float top = terrain;
+                var from = new Vector3(pos.x, terrain + 3f, pos.z);
+                if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 6f, SolidMask)) top = Mathf.Max(top, hit.point.y);
+                y = Mathf.Max(top, water) + 0.5f;
+                return true;
+            }
+
+            if (!knownHeight)
+            {
+                float below = terrain;
+                if (Physics.Raycast(pos + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 2000f, SolidMask))
+                    below = Mathf.Max(hit.point.y, terrain);
+                float surface = Mathf.Max(below, water);
+                if (pos.y > surface + 3f)
+                {
+                    y = surface + 0.5f;
+                    return true;
+                }
+            }
+
+            y = pos.y;
+            return false;
         }
     }
 }

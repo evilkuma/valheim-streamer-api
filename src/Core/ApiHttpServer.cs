@@ -23,7 +23,6 @@ namespace ValheimStreamerApi.Core
         private readonly ApiConfig      _config;
         private readonly ActionRegistry _registry;
         private readonly ActionRouter   _router;
-        private readonly LegacyBridge   _legacy;
         private readonly string         _version;
 
         private HttpListener _listener;
@@ -33,12 +32,11 @@ namespace ValheimStreamerApi.Core
 
         public bool IsRunning => _running;
 
-        public ApiHttpServer(ApiConfig config, ActionRegistry registry, ActionRouter router, LegacyBridge legacy, string version)
+        public ApiHttpServer(ApiConfig config, ActionRegistry registry, ActionRouter router, string version)
         {
             _config   = config;
             _registry = registry;
             _router   = router;
-            _legacy   = legacy;
             _version  = version;
         }
 
@@ -175,14 +173,6 @@ namespace ValheimStreamerApi.Core
 
                     var task = MainThread.Run(() => _router.ExecuteHttp(def, body, requestId));
                     var result = await WithGuard(task, def.TimeoutMs + MainThreadGuardMs);
-                    status = await WriteResult(response, requestId, result);
-                    return;
-                }
-
-                if (_legacy.CanHandle(path))
-                {
-                    var task = MainThread.Run(() => _legacy.Handle(path, bodyText));
-                    var result = await WithGuard(task, 10000 + MainThreadGuardMs);
                     status = await WriteResult(response, requestId, result);
                     return;
                 }

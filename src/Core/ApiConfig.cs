@@ -18,6 +18,9 @@ namespace ValheimStreamerApi.Core
         public ConfigEntry<bool>   AllowCrossPlayer     { get; }
         public ConfigEntry<bool>   AllowTimeChange      { get; }
         public ConfigEntry<int>    MaxRequestsPerSecond { get; }
+        public ConfigEntry<int>    MaxSpawnCreatures    { get; }
+        public ConfigEntry<int>    MaxSpawnItems        { get; }
+        public ConfigEntry<bool>   DeveloperMode        { get; }
 
         public ApiConfig(ConfigFile config)
         {
@@ -45,6 +48,14 @@ namespace ValheimStreamerApi.Core
 
             MaxRequestsPerSecond = config.Bind("Limits", "MaxRequestsPerSecond", 10,
                 "Общий лимит HTTP-запросов к действиям в секунду (0 — без лимита).");
+            MaxSpawnCreatures = config.Bind("Limits", "MaxSpawnCreatures", 30,
+                "Максимум существ за один запрос спавна.");
+            MaxSpawnItems = config.Bind("Limits", "MaxSpawnItems", 20,
+                "Максимум стаков предметов за один запрос спавна.");
+
+            DeveloperMode = config.Bind("Developer", "DeveloperMode", false,
+                "Режим разработчика: открывает spawn/prefab (спавн любого префаба по имени). " +
+                "На стриме держите выключенным.");
 
             if (string.IsNullOrWhiteSpace(ApiKey.Value))     ApiKey.Value     = GenerateKey();
             if (string.IsNullOrWhiteSpace(OverlayKey.Value)) OverlayKey.Value = GenerateKey();

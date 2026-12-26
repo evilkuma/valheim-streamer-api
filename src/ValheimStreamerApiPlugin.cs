@@ -18,7 +18,6 @@ namespace ValheimStreamerApi
         public NetTransport   Transport { get; private set; }
         public ActionRouter   Router    { get; private set; }
 
-        private LegacyBridge  _legacy;
         private ApiHttpServer _http;
 
         private void Awake()
@@ -31,7 +30,7 @@ namespace ValheimStreamerApi
             Registry  = ActionRegistry.Discover();
             Transport = new NetTransport(ApiConfig, Version);
             Router    = new ActionRouter(ApiConfig, Registry, Transport, new RateLimiter(ApiConfig));
-            _legacy   = new LegacyBridge();
+            Services.CustomPrefabs.Define();
 
             Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());
 
@@ -39,7 +38,7 @@ namespace ValheimStreamerApi
             // а порт не нужно заново открывать при каждом входе в мир.
             if (ApiConfig.HttpEnabled.Value)
             {
-                _http = new ApiHttpServer(ApiConfig, Registry, Router, _legacy, Version);
+                _http = new ApiHttpServer(ApiConfig, Registry, Router, Version);
                 _http.Start();
             }
             else
@@ -62,7 +61,12 @@ namespace ValheimStreamerApi
         {
             Transport.RegisterRpcs();
             Broadcast.RegisterRpc();
-            _legacy.OnWorldStart();
+        }
+
+        [HarmonyPatch(typeof(Game), "Start")]
+        private static class GameStartPatch
+        {
+            [HarmonyPostfix] private static void Postfix() => Instance?.OnWorldStart();
         }
 
         private void OnDestroy()
