@@ -70,6 +70,17 @@ namespace ValheimStreamerApi.Core
             }
         }
 
+        /// <summary>Сколько секунд осталось до конца кулдауна (0 — готово).</summary>
+        public double CooldownLeft(ActionDefinition def)
+        {
+            lock (_lock)
+            {
+                float cooldown = _cooldownOverrides.TryGetValue(def.Id, out var s) ? s : def.DefaultCooldownSec;
+                if (cooldown <= 0 || !_lastUsed.TryGetValue(def.Id, out var last)) return 0;
+                return Math.Max(0, last + cooldown - Now);
+            }
+        }
+
         /// <summary>Отметить успешное выполнение (запускает кулдаун).</summary>
         public void MarkUsed(ActionDefinition def)
         {

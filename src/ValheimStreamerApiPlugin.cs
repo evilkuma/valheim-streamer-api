@@ -30,6 +30,9 @@ namespace ValheimStreamerApi
             Registry  = ActionRegistry.Discover();
             Transport = new NetTransport(ApiConfig, Version);
             Router    = new ActionRouter(ApiConfig, Registry, Transport, new RateLimiter(ApiConfig));
+            EventJournal.Initialize();
+            Stats.Initialize();
+            Cooldowns.Apply(Registry, Router.Limiter);
             Services.CustomPrefabs.Define();
 
             Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly());
@@ -38,7 +41,7 @@ namespace ValheimStreamerApi
             // а порт не нужно заново открывать при каждом входе в мир.
             if (ApiConfig.HttpEnabled.Value)
             {
-                _http = new ApiHttpServer(ApiConfig, Registry, Router, Version);
+                _http = new ApiHttpServer(ApiConfig, Registry, Router, new MetaApi(ApiConfig, Registry, Router, Transport, Version), Version);
                 _http.Start();
             }
             else
@@ -72,6 +75,7 @@ namespace ValheimStreamerApi
         private void OnDestroy()
         {
             _http?.Dispose();
+            EventJournal.Shutdown();
         }
     }
 }

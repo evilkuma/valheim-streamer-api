@@ -20,6 +20,8 @@ namespace ValheimStreamerApi.Core
         private readonly NetTransport   _transport;
         private readonly RateLimiter    _limiter;
 
+        public RateLimiter Limiter => _limiter;
+
         public ActionRouter(ApiConfig config, ActionRegistry registry, NetTransport transport, RateLimiter limiter)
         {
             _config    = config;
@@ -31,19 +33,47 @@ namespace ValheimStreamerApi.Core
 
         // ================================================================== вход из HTTP
 
-        /// <summary>Выполнить действие по HTTP-запросу, принятому этим узлом.</summary>
-        public async Task<ActionResult> ExecuteHttp(ActionDefinition def, JObject body, string requestId)
+        /// <summary>Выполнить действие по HTTP-запросу (или прокрутке рулетки), принятому этим узлом.</summary>
+        public async Task<ActionResult> ExecuteHttp(ActionDefinition def, JObject body, string requestId,
+            string origin = "http", string roulette = null)
         {
             body ??= new JObject();
             string targetName = TakeString(body, "playerName");
             SourceInfo source = TakeSource(body);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
 
-            var limit = _limiter.Check(def);
-            if (limit != null) return limit;
+            var result = _limiter.Check(def);
+            if (result == null)
+            {
+                result = await Route(def, body, targetName, source, requestId);
+                if (result.Ok) _limiter.MarkUsed(def);
+            }
 
-            var result = await Route(def, body, targetName, source, requestId);
-            if (result.Ok) _limiter.MarkUsed(def);
+            Journal(def, result, requestId, origin, targetName, source, sw.ElapsedMilliseconds, roulette);
             return result;
+        }
+
+        private static void Journal(ActionDefinition def, ActionResult result, string requestId, string origin,
+            string targetName, SourceInfo source, long durationMs, string roulette = null)
+        {
+            // Служебные проверки связи (system/*) не засоряют журнал и статистику
+            if (def.Category == "system") return;
+            EventJournal.Record(new JournalEntry
+            {
+                Kind       = "action",
+                RequestId  = requestId,
+                Action     = def.Id,
+                Title      = def.Title ?? def.Id,
+                Impact     = def.Impact.ToString().ToLowerInvariant(),
+                Origin     = origin,
+                Target     = string.IsNullOrEmpty(targetName) ? Player.m_localPlayer?.GetPlayerName() : targetName,
+                Source     = source,
+                Ok         = result.Ok,
+                Error      = result.Ok ? null : result.Code,
+                Message    = result.Ok ? null : result.Message,
+                DurationMs = durationMs,
+                Roulette   = roulette,
+            });
         }
 
         private Task<ActionResult> Route(ActionDefinition def, JObject args, string targetName, SourceInfo source, string requestId)
@@ -82,8 +112,17 @@ namespace ValheimStreamerApi.Core
 
         // ================================================================== вход из сети
 
-        /// <summary>Обработать запрос, пришедший от другого узла по RPC.</summary>
-        internal Task<ActionResult> HandleRemote(long sender, RequestPacket req)
+        /// <summary>Обработать запрос, пришедший от другого узла по RPC (с записью в журнал узла).</summary>
+        internal async Task<ActionResult> HandleRemote(long sender, RequestPacket req)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var result = await HandleRemoteCore(sender, req);
+            if (_registry.TryGet(req.Action, out var def))
+                Journal(def, result, req.RequestId, "remote", req.Target, ParseSource(req.Source), sw.ElapsedMilliseconds);
+            return result;
+        }
+
+        private Task<ActionResult> HandleRemoteCore(long sender, RequestPacket req)
         {
             if (!_registry.TryGet(req.Action, out var def))
                 return Done(ErrorCodes.UnknownAction, $"Действие '{req.Action}' не найдено на узле (разные версии мода?)");

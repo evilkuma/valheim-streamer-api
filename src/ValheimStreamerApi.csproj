@@ -59,4 +59,10 @@
       <Private>False</Private>
     </Reference>
   </ItemGroup>
+
+  <!-- Веб-интерфейс и оверлей встраиваются в DLL (отдаёт Core/WebAssets.cs) -->
+  <ItemGroup>
+    <None Remove="Web\**" />
+    <EmbeddedResource Include="Web\**\*" LogicalName="Web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

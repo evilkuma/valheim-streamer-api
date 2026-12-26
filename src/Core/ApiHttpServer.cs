@@ -24,6 +24,7 @@ namespace ValheimStreamerApi.Core
         private readonly ActionRegistry _registry;
         private readonly ActionRouter   _router;
         private readonly string         _version;
+        private readonly MetaApi        _meta;
 
         private HttpListener _listener;
         private Thread _thread;
@@ -32,8 +33,9 @@ namespace ValheimStreamerApi.Core
 
         public bool IsRunning => _running;
 
-        public ApiHttpServer(ApiConfig config, ActionRegistry registry, ActionRouter router, string version)
+        public ApiHttpServer(ApiConfig config, ActionRegistry registry, ActionRouter router, MetaApi meta, string version)
         {
+            _meta     = meta;
             _config   = config;
             _registry = registry;
             _router   = router;
@@ -113,6 +115,7 @@ namespace ValheimStreamerApi.Core
             string requestId = NextRequestId();
             string path = request.Url.AbsolutePath.TrimEnd('/').ToLowerInvariant();
             int status = 500;
+            bool quiet = false;
 
             try
             {
@@ -133,17 +136,34 @@ namespace ValheimStreamerApi.Core
                     return;
                 }
 
-                if (!Authorized(request))
+                if (!path.StartsWith("/api/"))
+                {
+                    if (WebAssets.TryServe(path, response, out status)) return;
+                    status = await WriteResult(response, requestId,
+                        ActionResult.Error(ErrorCodes.UnknownAction, $"Неизвестный адрес {path}"));
+                    return;
+                }
+
+                var access = Access(request);
+                bool isMeta = path.StartsWith("/api/_meta/");
+                if (access == KeyAccess.None || (access == KeyAccess.Overlay && !MetaApi.IsOverlayAllowed(path)))
                 {
                     status = await WriteResult(response, requestId,
                         ActionResult.Error(ErrorCodes.Unauthorized, "Неверный или отсутствующий ключ (заголовок X-Api-Key)"));
                     return;
                 }
 
-                if (!path.StartsWith("/api/"))
+                if (isMeta)
                 {
-                    status = await WriteResult(response, requestId,
-                        ActionResult.Error(ErrorCodes.UnknownAction, $"Неизвестный адрес {path}"));
+                    quiet = request.HttpMethod == "GET";
+                    var reply = await _meta.Handle(context, path);
+                    if (reply == null)
+                        status = await WriteResult(response, requestId,
+                            ActionResult.Error(ErrorCodes.UnknownAction, $"Неизвестный адрес {path}"));
+                    else if (reply.Handled)
+                        status = await Write(response, reply.Status, reply.Body);
+                    else
+                        status = 200;
                     return;
                 }
 
@@ -191,7 +211,7 @@ namespace ValheimStreamerApi.Core
             finally
             {
                 try { response.Close(); } catch { /* клиент отключился */ }
-                if (path != "/api/_meta/ping")
+                if (path != "/api/_meta/ping" && !quiet && path.StartsWith("/api/"))
                     Log.LogInfo($"HTTP {request.HttpMethod} {path} → {status} [{requestId}] {sw.ElapsedMilliseconds} мс");
             }
         }
@@ -205,11 +225,16 @@ namespace ValheimStreamerApi.Core
             catch (Exception ex) { return ActionRouter.FromException(ex, "http"); }
         }
 
-        private bool Authorized(HttpListenerRequest request)
+        private enum KeyAccess { None, Overlay, Full }
+
+        private KeyAccess Access(HttpListenerRequest request)
         {
             string key = request.Headers["X-Api-Key"];
             if (string.IsNullOrEmpty(key)) key = request.QueryString["key"];
-            return !string.IsNullOrEmpty(key) && SecureEquals(key, _config.ApiKey.Value);
+            if (string.IsNullOrEmpty(key)) return KeyAccess.None;
+            if (SecureEquals(key, _config.ApiKey.Value)) return KeyAccess.Full;
+            if (SecureEquals(key, _config.OverlayKey.Value)) return KeyAccess.Overlay;
+            return KeyAccess.None;
         }
 
         private static bool SecureEquals(string a, string b)

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valheim Streamer API</title>
+<style>
+:root {
+  --fjord: #1c2530;
+  --fjord-deep: #161d26;
+  --slate: #26313d;
+  --slate-hi: #2f3b49;
+  --line: #3a4756;
+  --birch: #e6e1d6;
+  --lichen: #8c9ea4;
+  --moss: #7fb069;
+  --blood: #cf5c4b;
+  --aurora: #b48ad6;
+  --gold: #d9b44a;
+  --display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --code: "Cascadia Mono", "Consolas", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--fjord);
+  color: var(--birch);
+  font: 15px/1.5 var(--text);
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "brand top" "nav main";
+}
+a { color: var(--gold); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ── шапка ─────────────────────────────────── */
+.brand {
+  grid-area: brand;
+  padding: 18px 20px 14px;
+  font-family: var(--display);
+  font-stretch: condensed;
+  background: var(--fjord-deep);
+}
+.brand b { display: block; font-size: 22px; font-weight: 600; letter-spacing: .02em; }
+.brand span { color: var(--lichen); font-size: 13px; }
+.top {
+  grid-area: top;
+  display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.state { display: flex; align-items: baseline; gap: 8px; }
+.state .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lichen); align-self: center; }
+.state .dot.ok { background: var(--moss); }
+.state .dot.warn { background: var(--gold); }
+.state .dot.bad { background: var(--blood); }
+.state strong { font-family: var(--display); font-weight: 600; font-size: 16px; }
+.state small { color: var(--lichen); }
+.keybox { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.keybox input { width: 230px; }
+
+/* ── навигация ─────────────────────────────── */
+nav { grid-area: nav; background: var(--fjord-deep); padding: 8px 0; }
+nav button {
+  display: block; width: 100%; text-align: left;
+  background: none; border: 0; border-left: 3px solid transparent;
+  padding: 9px 20px; cursor: pointer; color: var(--lichen);
+  font-family: var(--display); font-size: 16px;
+}
+nav button:hover { color: var(--birch); }
+nav button[aria-current="page"] { color: var(--birch); border-left-color: var(--gold); background: var(--fjord); }
+
+main { grid-area: main; padding: 24px 28px 60px; overflow: auto; min-width: 0; }
+section[hidden] { display: none; }
+h1 {
+  font-family: var(--display); font-stretch: condensed; font-weight: 600;
+  font-size: 30px; line-height: 1.1; margin: 0 0 6px;
+}
+h2 { font-family: var(--display); font-weight: 600; font-size: 19px; margin: 28px 0 10px; }
+h3 { font-family: var(--display); font-weight: 600; font-size: 16px; margin: 0 0 6px; }
+.lead { color: var(--lichen); margin: 0 0 20px; max-width: 70ch; }
+p { max-width: 75ch; }
+
+/* ── элементы управления ───────────────────── */
+input, select, textarea {
+  background: var(--fjord-deep); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 9px;
+}
+input[type=checkbox] { width: auto; }
+textarea { width: 100%; font-family: var(--code); font-size: 13px; }
+.btn {
+  background: var(--slate-hi); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 14px; cursor: pointer;
+}
+.btn:hover { border-color: var(--lichen); }
+.btn.primary { background: var(--gold); border-color: var(--gold); color: #1a1408; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--lichen); }
+.small { font-size: 13px; }
+code, pre { font-family: var(--code); font-size: 13px; }
+pre {
+  background: var(--fjord-deep); border: 1px solid var(--line); border-radius: 4px;
+  padding: 12px 14px; overflow: auto; margin: 8px 0; white-space: pre-wrap; word-break: break-word;
+}
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 600; color: var(--lichen); font-size: 13px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 10px; border-bottom: 1px solid var(--slate); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--display); }
+
+/* цвет = влияние события */
+.impact-good    { --imp: var(--moss); }
+.impact-bad     { --imp: var(--blood); }
+.impact-chaos   { --imp: var(--aurora); }
+.impact-neutral { --imp: var(--lichen); }
+.tag {
+  display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px;
+  border: 1px solid var(--imp, var(--line)); color: var(--imp, var(--lichen));
+}
+
+/* ── обзор ─────────────────────────────────── */
+.overview { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr); gap: 28px; align-items: start; }
+.facts { background: var(--slate); border-radius: 6px; padding: 16px 18px; }
+.facts dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--lichen); }
+.facts dd { margin: 0; }
+.facts + .facts { margin-top: 14px; }
+.warnbox { border-left: 3px solid var(--blood); background: var(--slate); padding: 10px 14px; margin: 0 0 14px; border-radius: 0 4px 4px 0; }
+
+/* ── сага: живая лента событий ─────────────── */
+.saga { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--line); }
+.saga li { position: relative; padding: 2px 0 14px 14px; }
+.saga li::before {
+  content: ""; position: absolute; left: -25px; top: 6px;
+  width: 12px; height: 12px; transform: rotate(45deg);
+  background: var(--imp, var(--lichen)); border: 2px solid var(--fjord);
+}
+.saga li.failed::before { background: var(--fjord); border-color: var(--blood); }
+.saga li.death::before { background: var(--birch); }
+.saga li.fresh { animation: carve .9s ease-out; }
+@keyframes carve { from { background: rgba(217,180,74,.18); } to { background: transparent; } }
+.saga .when { color: var(--lichen); font-size: 12px; font-variant-numeric: tabular-nums; }
+.saga .what { font-family: var(--display); font-size: 16px; }
+.saga .who { color: var(--lichen); font-size: 13px; }
+.saga .err { color: var(--blood); font-size: 13px; }
+
+/* ── каталог событий ───────────────────────── */
+.filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+.filters input[type=search] { width: 260px; }
+.chip { background: none; border: 1px solid var(--line); border-radius: 14px; padding: 3px 12px; cursor: pointer; color: var(--lichen); }
+.chip[aria-pressed="true"] { border-color: var(--imp, var(--gold)); color: var(--imp, var(--gold)); }
+.category { margin-bottom: 22px; }
+.category > h2 { margin-top: 0; }
+.action { border-left: 3px solid var(--imp); background: var(--slate); border-radius: 0 6px 6px 0; margin-bottom: 6px; }
+.action > summary { list-style: none; cursor: pointer; padding: 10px 14px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.action > summary::-webkit-details-marker { display: none; }
+.action > summary .title { font-family: var(--display); font-size: 16px; }
+.action > summary .id { color: var(--lichen); font-family: var(--code); font-size: 12px; }
+.action > summary .cd { margin-left: auto; color: var(--gold); font-size: 12px; }
+.action .body { padding: 0 14px 14px; }
+.params { display: grid; grid-template-columns: max-content minmax(160px, 320px) 1fr; gap: 8px 12px; align-items: center; margin: 10px 0; }
+.params label { font-family: var(--code); font-size: 13px; }
+.params .hint { color: var(--lichen); font-size: 13px; }
+.result.ok { border-color: var(--moss); }
+.result.fail { border-color: var(--blood); }
+
+/* ── лог ───────────────────────────────────── */
+.log { font-family: var(--code); font-size: 12.5px; background: var(--fjord-deep); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; height: 62vh; overflow: auto; }
+.log div { white-space: pre-wrap; word-break: break-word; }
+.log .warning { color: var(--gold); }
+.log .error { color: var(--blood); }
+.log .t { color: var(--lichen); }
+
+/* ── статистика ────────────────────────────── */
+.totals { display: flex; gap: 34px; flex-wrap: wrap; margin: 4px 0 8px; }
+.totals div { font-family: var(--display); }
+.totals b { display: block; font-size: 34px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.totals span { color: var(--lichen); font-size: 13px; }
+.bar { height: 6px; background: var(--imp, var(--gold)); border-radius: 3px; min-width: 2px; }
+
+/* ── подключение ───────────────────────────── */
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 38px; margin-bottom: 16px; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 0; top: -2px;
+  font-family: var(--display); font-size: 22px; color: var(--gold);
+}
+.secret { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+.secret code { background: var(--fjord-deep); border: 1px solid var(--line); padding: 4px 8px; border-radius: 4px; }
+.tabs { display: flex; gap: 4px; margin-top: 10px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 4px 10px; cursor: pointer; color: var(--lichen); }
+.tabs button[aria-selected="true"] { color: var(--birch); border-bottom-color: var(--gold); }
+
+.empty { color: var(--lichen); padding: 18px 0; }
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--slate-hi); border-left: 3px solid var(--gold); padding: 10px 16px; border-radius: 4px; max-width: 420px; }
+
+@media (max-width: 860px) {
+  body { grid-template-columns: 1fr; grid-template-areas: "brand" "top" "nav" "main"; }
+  nav { display: flex; overflow-x: auto; padding: 0; }
+  nav button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
+  nav button[aria-current="page"] { border-bottom-color: var(--gold); }
+  .overview { grid-template-columns: 1fr; }
+  .params { grid-template-columns: 1fr; }
+  .keybox { margin-left: 0; }
+  main { padding: 18px 16px 50px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="brand"><b>Streamer API</b><span>Valheim</span></div>
+
+<header class="top">
+  <div class="state" id="nodeState"><span class="dot"></span><strong>Подключение…</strong></div>
+  <div class="state" id="gameState"></div>
+  <div class="state" id="serverState"></div>
+  <form class="keybox" id="keyForm">
+    <label for="keyInput" class="small muted">Ключ API</label>
+    <input id="keyInput" type="password" autocomplete="off" placeholder="Security.ApiKey из конфига">
+    <button class="btn" type="submit">Сохранить</button>
+  </form>
+</header>
+
+<nav id="nav" aria-label="Разделы">
+  <button data-page="overview" aria-current="page">Обзор</button>
+  <button data-page="actions">События</button>
+  <button data-page="journal">Журнал</button>
+  <button data-page="stats">Статистика</button>
+  <button data-page="log">Лог</button>
+  <button data-page="connect">Подключение</button>
+</nav>
+
+<main>
+  <section id="page-overview">
+    <h1>Обзор</h1>
+    <p class="lead">Состояние мода на этом узле и последние события. Лента обновляется сама.</p>
+    <div id="warnings"></div>
+    <div class="overview">
+      <div id="facts"></div>
+      <div>
+        <h2 style="margin-top:0">Сага</h2>
+        <ul class="saga" id="saga"></ul>
+        <p class="empty" id="sagaEmpty">Событий пока не было. Запустите любое в разделе «События».</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="page-actions" hidden>
+    <h1>События</h1>
+    <p class="lead">Всё, что можно вызвать из бота или отсюда. Откройте событие, чтобы запустить его, посмотреть параметры или изменить перезарядку.</p>
+    <div class="filters" id="actionFilters">
+      <input type="search" id="actionSearch" placeholder="Поиск по названию или id" aria-label="Поиск событий">
+      <button class="chip impact-good" data-impact="good" aria-pressed="false">хорошие</button>
+      <button class="chip impact-bad" data-impact="bad" aria-pressed="false">плохие</button>
+      <button class="chip impact-chaos" data-impact="chaos" aria-pressed="false">хаос</button>
+      <button class="chip impact-neutral" data-impact="neutral" aria-pressed="false">служебные</button>
+      <label class="small muted row"><input type="checkbox" id="showHidden"> отладочные</label>
+    </div>
+    <div class="row small" style="margin-bottom:16px">
+      <label for="runPlayer" class="muted">Игрок</label>
+      <input id="runPlayer" placeholder="свой персонаж" style="width:180px">
+      <label for="runUser" class="muted">Кто вызвал</label>
+      <input id="runUser" placeholder="имя зрителя (необязательно)" style="width:220px">
+    </div>
+    <div id="actionList"></div>
+  </section>
+
+  <section id="page-journal" hidden>
+    <h1>Журнал</h1>
+    <p class="lead">Последние 500 событий узла. Полная история хранится в BepInEx/config/ValheimStreamerApi/events-ГГГГ-ММ.jsonl.</p>
+    <div class="filters">
+      <input type="search" id="journalSearch" placeholder="Событие, игрок или зритель" aria-label="Поиск по журналу">
+      <select id="journalFilter" aria-label="Фильтр">
+        <option value="">все записи</option>
+        <option value="ok">успешные</option>
+        <option value="fail">с ошибкой</option>
+        <option value="death">смерти</option>
+      </select>
+    </div>
+    <table>
+      <thead><tr><th>Время</th><th>Событие</th><th>Игрок</th><th>Кто вызвал</th><th>Результат</th><th class="num">мс</th></tr></thead>
+      <tbody id="journalRows"></tbody>
+    </table>
+    <p class="empty" id="journalEmpty">Записей нет.</p>
+  </section>
+
+  <section id="page-stats" hidden>
+    <h1>Статистика</h1>
+    <p class="lead">Смерть в течение 30 секунд после события засчитывается ему в летальность. Учитываются смерти персонажа на этом ПК.</p>
+    <div class="row" style="margin-bottom:18px">
+      <label for="statsPeriod" class="muted">Период</label>
+      <select id="statsPeriod">
+        <option value="session">с запуска игры</option>
+        <option value="month">этот месяц</option>
+        <option value="all">всё время</option>
+      </select>
+      <button class="btn" id="statsRefresh">Обновить</button>
+    </div>
+    <div id="statsBody"></div>
+  </section>
+
+  <section id="page-log" hidden>
+    <h1>Лог</h1>
+    <p class="lead">Сообщения мода и ошибки с его кодом. Последние 500 строк.</p>
+    <div class="filters">
+      <select id="logLevel" aria-label="Уровень">
+        <option value="">все уровни</option>
+        <option value="warning">предупреждения и ошибки</option>
+        <option value="error">только ошибки</option>
+      </select>
+      <label class="small muted row"><input type="checkbox" id="logFollow" checked> прокручивать к новым</label>
+    </div>
+    <div class="log" id="logBox" role="log" aria-live="polite"></div>
+  </section>
+
+  <section id="page-connect" hidden>
+    <h1>Подключение</h1>
+    <p class="lead">Как вызывать события из Streamer.bot или любой другой программы на этом или соседнем ПК.</p>
+    <div id="connectBody"></div>
+  </section>
+</main>
+
+<script src="/web/app.js"></script>
+</body>
+</html>
