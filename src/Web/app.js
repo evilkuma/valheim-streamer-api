@@ -422,33 +422,44 @@ function examples(a, url) {
 
 function streamerBotCode(url) {
   return `using System;
+using System.Globalization;
 using System.Net.Http;
 using System.Text;
+using Newtonsoft.Json.Linq;
 
 // Valheim Streamer API: вызывает событие из аргумента valheimAction.
 // Ключ хранится в глобальной переменной valheimApiKey.
+// Понимает аргументы Twitch (user, bits), DonationAlerts (daUsername, daAmount, daCurrency, daMessage)
+// и Donatty (donatty.donation.username / amount / currency / message).
 public class CPHInline
 {
     private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
 
     public bool Execute()
     {
-        string action = args.ContainsKey("valheimAction") ? args["valheimAction"].ToString() : "spawn/golden-rain";
-        string user   = args.ContainsKey("user") ? args["user"].ToString() : "";
-        string body   = args.ContainsKey("valheimBody") ? args["valheimBody"].ToString() : "{}";
+        string action = Arg("valheimAction") ?? "spawn/golden-rain";
 
-        // Добавляем, кто вызвал событие: попадёт в журнал, статистику и оверлей
-        string amount = args.ContainsKey("tipAmount") ? args["tipAmount"].ToString()
-                      : args.ContainsKey("bits") ? args["bits"].ToString() : null;
-        string source = "\\"source\\":{\\"user\\":\\"" + Escape(user) + "\\",\\"platform\\":\\"twitch\\""
-                      + (amount != null ? ",\\"amount\\":" + amount.Replace(',', '.') : "") + "}";
-        body = body.Trim();
-        int end = body.LastIndexOf('}');
-        body = body == "{}" || end < 0 ? "{" + source + "}" : body.Substring(0, end) + "," + source + "}";
+        JObject body;
+        try { body = JObject.Parse(Arg("valheimBody") ?? "{}"); }
+        catch { CPH.LogError("Valheim: valheimBody — не JSON"); return false; }
+
+        // Кто вызвал событие: попадёт в журнал, статистику и оверлей
+        var source = new JObject();
+        string platform = Has("daAmount") ? "donationalerts" : Has("donatty.donation.amount") ? "donatty" : "twitch";
+        Put(source, "user", Arg("daUsername") ?? Arg("donatty.donation.username") ?? Arg("user"));
+        Put(source, "platform", platform);
+        Put(source, "message", Arg("daMessage") ?? Arg("donatty.donation.message") ?? Arg("tipMessage") ?? Arg("message"));
+        string currency = Arg("daCurrency") ?? Arg("donatty.donation.currency") ?? Arg("tipCurrency") ?? (Has("bits") ? "bits" : null);
+        Put(source, "currency", currency);
+        string amount = Arg("daAmount") ?? Arg("donatty.donation.amount") ?? Arg("tipAmount") ?? Arg("bits");
+        double value;
+        if (amount != null && double.TryParse(amount.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            source["amount"] = value;
+        body["source"] = source;
 
         var request = new HttpRequestMessage(HttpMethod.Post, "${url}/api/" + action);
         request.Headers.Add("X-Api-Key", CPH.GetGlobalVar<string>("valheimApiKey", true));
-        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Content = new StringContent(body.ToString(), Encoding.UTF8, "application/json");
 
         try
         {
@@ -467,7 +478,14 @@ public class CPHInline
         }
     }
 
-    private static string Escape(string s) => (s ?? "").Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"");
+    private bool Has(string name) { return args.ContainsKey(name) && args[name] != null; }
+    private string Arg(string name)
+    {
+        if (!Has(name)) return null;
+        string v = args[name].ToString().Trim();
+        return v.Length == 0 ? null : v;
+    }
+    private static void Put(JObject o, string key, string value) { if (value != null) o[key] = value; }
 }`;
 }
 
@@ -521,7 +539,7 @@ function renderConnect() {
       <li><b>Сохраните ключ.</b> Действие с подшагом <i>Core → Globals → Global (Set)</i>: имя <code>valheimApiKey</code>, значение — ключ API, флажок <i>Persisted</i>. Запустите его один раз вручную.</li>
       <li><b>Создайте действие «Valheim: вызвать».</b> Подшаг <i>Core → C# → Execute C# Code</i>, вставьте код с вкладки «Streamer.bot (C#)» выше. На вкладке <i>References</i> добавьте <code>System.Net.Http.dll</code>, нажмите <i>Compile</i>. Адрес <code>${esc(lanUrl)}</code> уже подставлен.</li>
       <li><b>Сделайте действие на каждое событие.</b> Например «Valheim: золотой дождь»: подшаг <i>Core → Arguments → Set Argument</i> с именем <code>valheimAction</code> и значением <code>spawn/golden-rain</code>, затем <i>Core → Actions → Run Action</i> → «Valheim: вызвать». Параметры события передайте аргументом <code>valheimBody</code>, например <code>{"count": 12}</code>.</li>
-      <li><b>Повесьте триггер.</b> Награда за баллы канала, cheer, донат — что угодно. Имя зрителя (<code>user</code>) и сумма (<code>bits</code>, <code>tipAmount</code>) подхватятся сами.</li>
+      <li><b>Повесьте триггер.</b> Награда за баллы канала, cheer, донат — что угодно. Имя, сумма, валюта и сообщение подхватятся сами для Twitch (<code>user</code>, <code>bits</code>), DonationAlerts (<code>daUsername</code>, <code>daAmount</code>, <code>daCurrency</code>, <code>daMessage</code>) и Donatty (<code>donatty.donation.*</code>). DonationAlerts и Donatty подключаются сторонними интеграциями: у DonationAlerts триггер <i>Custom → DonationAlerts → DA: Any donation</i>, у Donatty — действие с именем <code>DonattyHandler_Default</code> (или <code>DonattyHandler_&lt;сумма&gt;</code>).</li>
       <li><b>Рулетка</b> вызывается так же: <code>valheimAction</code> = <code>roulette/default/spin</code>. Ответ содержит выпавшее событие (<code>title</code>) — его удобно сразу написать в чат.</li>
       <li><b>Проверьте.</b> Нажмите <i>Test Trigger</i> и посмотрите «Сагу» на вкладке «Обзор». Ответ мода лежит в аргументе <code>valheimResult</code> — его можно отправить в чат.</li>
     </ol>
